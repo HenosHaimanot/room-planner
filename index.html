@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Room Planner AR</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <button id="scan" class="primary">Scan room</button>
+    <button id="view">View in AR</button>
+    <button id="add-room">Add by size</button>
+    <button id="units" title="Switch units">ft</button>
+  </header>
+
+  <main>
+    <canvas id="plan"></canvas>
+    <p id="empty">Scan a room with your camera, or add one by size.<br>
+      Drag to move. Pinch to zoom.</p>
+  </main>
+
+  <section id="panel" hidden>
+    <input id="name" aria-label="Name">
+    <div id="size">
+      <label>Width <input id="w" type="number" step="any" inputmode="decimal"></label>
+      <label>Depth <input id="d" type="number" step="any" inputmode="decimal"></label>
+      <label>Height <input id="h" type="number" step="any" inputmode="decimal"></label>
+    </div>
+    <label id="planned-row"><input id="planned" type="checkbox"> Planned addition</label>
+    <button id="turn">Rotate 15°</button>
+    <button id="delete">Delete</button>
+  </section>
+
+  <footer>
+    <select id="furniture" aria-label="Add furniture"><option value="" hidden>+ Furniture</option></select>
+    <button id="export">Back up</button>
+    <label class="button">Restore <input id="import" type="file" accept=".json" hidden></label>
+  </footer>
+
+  <dialog id="room-dialog">
+    <form method="dialog">
+      <h2>Add a room</h2>
+      <label>Width (<span id="room-unit"></span>) <input id="room-w" type="number" step="any" min="0.1" required></label>
+      <label>Depth (<span id="room-unit2"></span>) <input id="room-d" type="number" step="any" min="0.1" required></label>
+      <label><input id="room-planned" type="checkbox"> Planned addition</label>
+      <menu>
+        <button value="cancel" formnovalidate>Cancel</button>
+        <button value="add" class="primary">Add</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <div id="ar" hidden>
+    <p id="ar-hint"></p>
+    <div class="ar-buttons">
+      <button id="ar-undo">Undo</button>
+      <button id="ar-add" class="primary">Mark corner</button>
+      <button id="ar-finish">Close room</button>
+      <button id="ar-done">Exit</button>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

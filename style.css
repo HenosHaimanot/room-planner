@@ -1,0 +1,30 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100dvh; display: flex; flex-direction: column;
+  font: 15px system-ui, sans-serif; color: #1d2733; background: #fff; }
+header, footer { display: flex; gap: 8px; padding: 8px; flex-wrap: wrap; }
+button, .button, select, input:not([type=checkbox]) { font: inherit; color: inherit; min-height: 44px;
+  padding: 8px 14px; border: 1px solid #c9ced6; border-radius: 10px; background: #fff; }
+.button { display: inline-flex; align-items: center; }
+button.primary { background: #1668e3; border-color: #1668e3; color: #fff; }
+button:disabled { opacity: .45; }
+header button, footer > * { flex: 1; justify-content: center; }
+#units { flex: 0; }
+main { flex: 1; position: relative; min-height: 0; }
+#plan { width: 100%; height: 100%; display: block; touch-action: none; }
+#empty { position: absolute; inset: 35% 24px auto; text-align: center; color: #5b6673; pointer-events: none; }
+#panel { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px;
+  border-top: 1px solid #e4e0d6; }
+#size { display: flex; gap: 8px; width: 100%; }
+#size label { flex: 1; font-size: 13px; }
+#size input { width: 100%; }
+dialog { border: 0; border-radius: 14px; width: min(90vw, 340px); }
+dialog form { display: grid; gap: 12px; }
+dialog h2 { margin: 0; font-size: 18px; }
+dialog input[type=number] { width: 100%; }
+dialog menu { display: flex; justify-content: flex-end; gap: 8px; margin: 0; padding: 0; }
+#ar { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between;
+  padding: 24px 12px; }
+#ar-hint { margin: 0 auto; padding: 10px 14px; border-radius: 10px; background: rgba(0,0,0,.65);
+  color: #fff; text-align: center; }
+.ar-buttons { display: flex; gap: 8px; justify-content: center; }

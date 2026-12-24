@@ -2,6 +2,7 @@ import { load, save, newId, parseLayout } from './store.js';
 import { createPlan } from './plan.js';
 import { startAr, arSupported } from './ar.js';
 import { FURNITURE } from './furniture.js';
+import { toPdf, toDxf } from './export.js';
 import { toMetres, fromMetres, squareRoom, joinWalls } from './geometry.js';
 
 const $ = (id) => document.getElementById(id);
@@ -191,13 +192,21 @@ $('delete').onclick = () => {
   commit();
 };
 
-$('export').onclick = () => {
+function download(data, type, name) {
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(layout)], { type: 'application/json' }));
-  link.download = 'room-layout.json';
+  link.href = URL.createObjectURL(new Blob([data], { type }));
+  link.download = name;
   link.click();
-  URL.revokeObjectURL(link.href);
-};
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
+
+function exportPlan(make, type, name) {
+  if (!layout.rooms.length) return alert('Add a room first.');
+  download(make(layout, new Date().toLocaleDateString()), type, name);
+}
+$('pdf').onclick = () => exportPlan(toPdf, 'application/pdf', 'floor-plan.pdf');
+$('dxf').onclick = () => exportPlan(toDxf, 'application/dxf', 'floor-plan.dxf');
+$('export').onclick = () => download(JSON.stringify(layout), 'application/json', 'room-layout.json');
 $('import').onchange = async (e) => {
   const file = e.target.files[0];
   e.target.value = '';

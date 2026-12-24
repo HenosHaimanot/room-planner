@@ -13,6 +13,8 @@ Plan room layouts with your phone camera. Runs in Chrome on ARCore-capable Andro
 - **View in AR:** choose two corners on the plan, mark the same two in the room, and see the layout full size.
   After restoring a backup, this puts it back in place.
 
+**PDF** prints the plan to a standard scale. **CAD (DXF)** is a full-size 2D drawing with layers.
+
 Layouts are saved on the phone. *Back up* downloads a copy.
 Camera measurements are estimates: check with a tape measure before buying or building.
 

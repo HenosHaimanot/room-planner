@@ -20,6 +20,12 @@
       Drag to move. Pinch to zoom.</p>
   </main>
 
+  <section id="pick" hidden>
+    <p id="pick-text"></p>
+    <button id="pick-cancel">Cancel</button>
+    <button id="pick-start" class="primary">Start AR</button>
+  </section>
+
   <section id="panel" hidden>
     <input id="name" aria-label="Name">
     <div id="size">
@@ -29,6 +35,7 @@
     </div>
     <label id="planned-row"><input id="planned" type="checkbox"> Planned addition</label>
     <button id="turn">Rotate 15°</button>
+    <button id="square">Square walls</button>
     <button id="delete">Delete</button>
   </section>
 
@@ -53,6 +60,7 @@
 
   <div id="ar" hidden>
     <p id="ar-hint"></p>
+    <label class="ar-option"><input id="ar-square" type="checkbox" checked> Square corners when closing</label>
     <div class="ar-buttons">
       <button id="ar-undo">Undo</button>
       <button id="ar-add" class="primary">Mark corner</button>

@@ -2,10 +2,12 @@
 
 Plan room layouts with your phone camera. Runs in Chrome on ARCore-capable Android phones.
 
-- **Scan room:** aim at each floor corner, tap *Mark corner*, then *Close room*.
+- **Scan room:** aim at each floor corner, tap *Mark corner*, then *Close room*. Walls are squared to right angles unless you untick the option.
 - **Add by size:** add a rectangular room, optionally as a planned addition.
 - **Arrange:** drag rooms and furniture, resize and rotate furniture.
-- **View in AR:** tap a saved room's first two corners to see the layout full size.
+- **Square walls:** select a saved room to fix its angles, or undo it.
+- **View in AR:** choose two corners on the plan, mark the same two in the room, and see the layout full size.
+  After restoring a backup, this puts it back in place.
 
 Layouts are saved on the phone. *Back up* downloads a copy.
 Camera measurements are estimates: check with a tape measure before buying or building.

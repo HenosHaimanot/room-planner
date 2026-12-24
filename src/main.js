@@ -2,7 +2,7 @@ import { load, save, newId, parseLayout } from './store.js';
 import { createPlan } from './plan.js';
 import { startAr, arSupported } from './ar.js';
 import { FURNITURE } from './furniture.js';
-import { toMetres, fromMetres } from './geometry.js';
+import { toMetres, fromMetres, squareRoom } from './geometry.js';
 
 const $ = (id) => document.getElementById(id);
 let layout = load();
@@ -30,6 +30,8 @@ function showPanel(sel) {
   $('turn').hidden = !item;
   $('planned-row').hidden = item;
   $('planned').checked = Boolean(sel.object.planned);
+  $('square').hidden = item;
+  $('square').textContent = sel.object.raw ? 'Undo squaring' : 'Square walls';
   if (item) {
     for (const key of ['w', 'd', 'h']) {
       $(key).value = +fromMetres(sel.object[key], layout.units).toFixed(2);
@@ -37,9 +39,11 @@ function showPanel(sel) {
   }
 }
 
-function addRoom(points) {
-  const room = { id: newId(), name: `Room ${layout.rooms.length + 1}`,
-    points: points.map(({ x, y }) => ({ x, y })) };
+const copy = (points) => points.map(({ x, y }) => ({ x, y }));
+
+function addRoom(points, raw) {
+  const room = { id: newId(), name: `Room ${layout.rooms.length + 1}`, points: copy(points) };
+  if (raw) room.raw = copy(raw); // as measured, so squaring can be undone
   layout.rooms.push(room);
   commit();
   return room;
@@ -49,7 +53,7 @@ function addRoom(points) {
 function makeSessionPlacer() {
   const existing = layout.rooms.flatMap((r) => r.points);
   let offset = null;
-  return (points) => {
+  return (points, raw) => {
     if (!offset) {
       offset = { x: 0, y: 0 };
       if (existing.length) {
@@ -57,33 +61,66 @@ function makeSessionPlacer() {
         offset.y = Math.min(...existing.map((p) => p.y)) - Math.min(...points.map((p) => p.y));
       }
     }
-    return addRoom(points.map((p) => ({ x: p.x + offset.x, y: p.y + offset.y })));
+    const park = (list) => list.map((p) => ({ x: p.x + offset.x, y: p.y + offset.y }));
+    return addRoom(park(points), raw && park(raw));
   };
 }
 
-async function openAr(mode) {
+async function openAr(mode, refs) {
   if (!(await arSupported())) {
     alert('AR is not available here. Open this page in Chrome on an ARCore-supported Android phone, ' +
       'over https, with “Google Play Services for AR” installed. ' +
       'You can still use “Add by size”.');
     return;
   }
-  let room;
-  if (mode === 'view') {
-    const sel = plan.selected();
-    room = (sel?.type === 'room' && selectedObject()) || layout.rooms[0];
-    if (!room) return alert('Add a room first.');
-  }
   try {
-    await startAr({ mode, room, layout, overlay: $('ar'), onRoom: makeSessionPlacer(),
+    await startAr({ mode, refs, layout, overlay: $('ar'), onRoom: makeSessionPlacer(),
       onEnd: () => plan.fit() });
   } catch (error) {
     alert(`Could not start AR: ${error.message}`);
   }
 }
 
-$('scan').onclick = () => openAr('scan');
-$('view').onclick = () => openAr('view');
+function endPick() {
+  $('pick').hidden = true;
+  plan.stopPick();
+}
+
+$('scan').onclick = () => {
+  endPick();
+  openAr('scan');
+};
+$('view').onclick = () => {
+  if (!layout.rooms.length) return alert('Add or restore a room first.');
+  $('pick').hidden = false;
+  plan.startPick((picked) => {
+    $('pick-start').disabled = picked.length < 2;
+    $('pick-text').textContent = picked.length < 2
+      ? `Tap corner ${picked.length + 1}: one you can find in the real room.`
+      : 'Ready. In AR, mark corner 1, then corner 2.';
+  });
+};
+$('pick-cancel').onclick = endPick;
+$('pick-start').onclick = () => {
+  const refs = plan.picked();
+  endPick();
+  openAr('view', refs);
+};
+
+$('square').onclick = () => {
+  const room = selectedObject();
+  if (room.raw) {
+    room.points = room.raw;
+    delete room.raw;
+  } else {
+    const squared = squareRoom(room.points);
+    if (!squared) return alert('This room is too small or irregular to square.');
+    room.raw = room.points;
+    room.points = squared;
+  }
+  commit();
+  plan.select(plan.selected());
+};
 
 $('units').onclick = () => {
   layout.units = layout.units === 'm' ? 'ft' : 'm';

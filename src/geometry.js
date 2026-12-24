@@ -60,14 +60,16 @@ export function snapOffset(moving, fixed, range) {
 /**
  * Rigid transform that carries saved plan coordinates into a new AR session,
  * given two saved corners (a, b) and where they were just re-tapped (a2, b2).
+ * Matches the midpoints, so any measuring error is shared between both ends.
  */
 export function alignment(a, b, a2, b2) {
   const angle = Math.atan2(b2.y - a2.y, b2.x - a2.x) - Math.atan2(b.y - a.y, b.x - a.x);
+  const from = centroid([a, b]), to = centroid([a2, b2]);
   return {
     angle,
     apply(p) {
-      const r = rotate(p, angle, a);
-      return { x: r.x + a2.x - a.x, y: r.y + a2.y - a.y };
+      const r = rotate(p, angle, from);
+      return { x: r.x + to.x - from.x, y: r.y + to.y - from.y };
     },
   };
 }
@@ -85,3 +87,69 @@ export function formatArea(m2, units) {
 /** Metres from a number typed in the current units (feet or metres). */
 export const toMetres = (value, units) => (units === 'm' ? value : value * 0.3048);
 export const fromMetres = (m, units) => (units === 'm' ? m : m / 0.3048);
+
+const SAME_CORNER = 0.25; // taps closer than this are one corner
+const SNAP_LIMIT = (25 * Math.PI) / 180; // walls further off square are deliberate angles
+
+/**
+ * Makes a roughly right-angled room exact: merges repeated taps, finds the
+ * room's main direction, straightens walls to it and rejoins the corners.
+ * Returns null if the result would not be a room.
+ */
+export function squareRoom(points) {
+  const corners = [];
+  for (const p of points) {
+    const last = corners.at(-1);
+    if (last && dist(last, p) < SAME_CORNER) {
+      corners[corners.length - 1] = { x: (last.x + p.x) / 2, y: (last.y + p.y) / 2 };
+    } else corners.push(p);
+  }
+  if (corners.length > 1 && dist(corners[0], corners.at(-1)) < SAME_CORNER) {
+    const end = corners.pop();
+    corners[0] = { x: (corners[0].x + end.x) / 2, y: (corners[0].y + end.y) / 2 };
+  }
+  if (corners.length < 3) return null;
+
+  const edges = corners.map((a, i) => {
+    const b = corners[(i + 1) % corners.length];
+    return { a, b, length: dist(a, b), angle: Math.atan2(b.y - a.y, b.x - a.x) };
+  });
+  // Length-weighted average direction, treating angles 90° apart as equal.
+  const main = Math.atan2(
+    edges.reduce((s, e) => s + e.length * Math.sin(4 * e.angle), 0),
+    edges.reduce((s, e) => s + e.length * Math.cos(4 * e.angle), 0)) / 4;
+
+  // Each wall becomes a line: a direction through a point.
+  const walls = edges.map((e) => {
+    const nearest = main + Math.round((e.angle - main) / (Math.PI / 2)) * (Math.PI / 2);
+    const off = Math.atan2(Math.sin(e.angle - nearest), Math.cos(e.angle - nearest));
+    return {
+      angle: Math.abs(off) <= SNAP_LIMIT ? nearest : e.angle,
+      x: (e.a.x + e.b.x) / 2,
+      y: (e.a.y + e.b.y) / 2,
+      length: e.length,
+    };
+  });
+
+  // Neighbouring walls now pointing the same way are one wall.
+  const parallel = (a, b) => Math.abs(Math.sin(a.angle - b.angle)) < 0.05;
+  for (let i = 0; walls.length > 2 && i < walls.length;) {
+    const a = walls[i], next = (i + 1) % walls.length, b = walls[next];
+    if (!parallel(a, b)) { i++; continue; }
+    const length = a.length + b.length;
+    a.x = (a.x * a.length + b.x * b.length) / length;
+    a.y = (a.y * a.length + b.y * b.length) / length;
+    a.length = length;
+    walls.splice(next, 1);
+    i = 0;
+  }
+  if (walls.length < 3) return null;
+
+  return walls.map((b, i) => {
+    const a = walls.at(i - 1);
+    const da = { x: Math.cos(a.angle), y: Math.sin(a.angle) };
+    const db = { x: Math.cos(b.angle), y: Math.sin(b.angle) };
+    const t = ((b.x - a.x) * db.y - (b.y - a.y) * db.x) / (da.x * db.y - da.y * db.x);
+    return { x: a.x + da.x * t, y: a.y + da.y * t };
+  });
+}

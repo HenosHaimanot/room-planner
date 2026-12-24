@@ -1,6 +1,6 @@
 // Camera AR using WebXR hit testing (Chrome on ARCore-capable Android).
 import * as THREE from '../vendor/three.module.js';
-import { dist, alignment, formatLength, formatArea, area } from './geometry.js';
+import { dist, alignment, squareRoom, formatLength, formatArea, area } from './geometry.js';
 
 export async function arSupported() {
   try {
@@ -13,10 +13,10 @@ export async function arSupported() {
 /**
  * mode 'scan': mark floor corners to create rooms (several per session keep
  *              their real positions relative to each other).
- * mode 'view': re-tap the first two corners of a saved room, then see the
- *              layout's walls and furniture at full size.
+ * mode 'view': re-tap two saved corners (refs), then see the layout's walls
+ *              and furniture at full size.
  */
-export async function startAr({ mode, room, layout, overlay, onRoom, onEnd }) {
+export async function startAr({ mode, refs, layout, overlay, onRoom, onEnd }) {
   const session = await navigator.xr.requestSession('immersive-ar', {
     requiredFeatures: ['hit-test', 'local-floor', 'dom-overlay'],
     domOverlay: { root: overlay },
@@ -44,7 +44,11 @@ export async function startAr({ mode, room, layout, overlay, onRoom, onEnd }) {
   const undo = overlay.querySelector('#ar-undo');
   const finish = overlay.querySelector('#ar-finish');
   const done = overlay.querySelector('#ar-done');
-  finish.hidden = undo.hidden = mode === 'view';
+  const square = overlay.querySelector('#ar-square');
+  square.parentElement.hidden = mode === 'view';
+  finish.hidden = mode === 'view';
+  undo.hidden = false;
+  undo.textContent = mode === 'view' ? 'Redo corners' : 'Undo';
   add.hidden = false;
 
   let points = []; // plan coordinates (x, y = world x, z)
@@ -76,11 +80,17 @@ export async function startAr({ mode, room, layout, overlay, onRoom, onEnd }) {
     if (points.length > 1) line(drawing, points.map((p) => vec(p, 0.01)), 0x39d98a);
   }
 
+  function placedText() {
+    const gap = Math.abs(dist(points[0], points[1]) - dist(refs[0], refs[1]));
+    if (gap < 0.25) return 'Layout is in place. Walk around it.';
+    return `Those corners are ${formatLength(gap, layout.units)} off the saved distance. ` +
+      'Check you chose the right ones, or tap Redo corners.';
+  }
+
   function status() {
     if (!reticle.visible) return 'Move your phone slowly and point it at the floor.';
     if (mode === 'view') {
-      if (aligned) return 'Layout is in place. Walk around it.';
-      return `Aim at corner ${points.length + 1} of “${room.name}” and tap Mark corner.`;
+      return `Aim at the spot for corner ${points.length + 1} on your plan, then tap Mark corner.`;
     }
     if (!points.length) return 'Aim the ring at a floor corner, then tap Mark corner.';
     const here = current();
@@ -120,21 +130,28 @@ export async function startAr({ mode, room, layout, overlay, onRoom, onEnd }) {
     if (mode === 'view' && points.length === 2) {
       aligned = true;
       add.hidden = true;
-      showLayout(alignment(room.points[0], room.points[1], points[0], points[1]));
+      showLayout(alignment(refs[0], refs[1], points[0], points[1]));
       drawing.clear();
     }
   };
 
   undo.onclick = () => {
+    if (aligned) {
+      aligned = false;
+      add.hidden = false;
+      world.clear();
+      points = [];
+    }
     points.pop();
     redraw();
   };
 
   finish.onclick = () => {
     if (points.length < 3) return;
-    const made = onRoom(points);
-    walls(points, 0xffffff);
-    hint.textContent = `Saved ${made.name}: ${formatArea(area(points), layout.units)}`;
+    const squared = square.checked && squareRoom(points);
+    const made = onRoom(squared || points, squared ? points : undefined);
+    walls(squared || points, 0xffffff);
+    hint.textContent = `Saved ${made.name}: ${formatArea(area(squared || points), layout.units)}`;
     holdHint = performance.now() + 3000;
     points = [];
     redraw();
@@ -173,7 +190,7 @@ export async function startAr({ mode, room, layout, overlay, onRoom, onEnd }) {
     const pose = results[0]?.getPose(renderer.xr.getReferenceSpace());
     reticle.visible = Boolean(pose) && !aligned;
     if (pose) reticle.matrix.fromArray(pose.transform.matrix);
-    if (time > holdHint) hint.textContent = aligned ? 'Layout is in place. Walk around it.' : status();
+    if (time > holdHint) hint.textContent = aligned ? placedText() : status();
     finish.disabled = points.length < 3;
     undo.disabled = !points.length;
     renderer.render(scene, camera);

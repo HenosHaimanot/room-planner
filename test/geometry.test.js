@@ -43,3 +43,23 @@ test('restore rejects other files', () => {
   assert.throws(() => parseLayout('{"rooms":[{"points":[]}],"items":[]}'));
   assert.throws(() => parseLayout('[]'));
 });
+
+test('squaring a real scan gives right angles', () => {
+  const scan = [[1.339, -3.353], [-1.451, -3.457], [-1.684, 1.362], [-4.622, 1.19], [-4.648, 2.212],
+    [-4.059, 2.185], [-4.239, 6.374], [-1.454, 6.464], [0.81, 6.652], [1.394, -3.546]]
+    .map(([x, y]) => ({ x, y }));
+  const out = g.squareRoom(scan);
+  assert.equal(out.length, 8); // doubled start corner and mid-wall point merged
+  out.forEach((p, i) => {
+    const a = out.at(i - 1), b = out[(i + 1) % out.length];
+    near((a.x - p.x) * (b.x - p.x) + (a.y - p.y) * (b.y - p.y), 0);
+  });
+  assert.ok(Math.abs(g.area(out) - g.area(scan)) / g.area(scan) < 0.03);
+});
+
+test('squaring keeps a deliberately angled wall', () => {
+  const cut = [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 2 }, { x: 3, y: 3 }, { x: 0, y: 3 }];
+  const out = g.squareRoom(cut);
+  assert.equal(out.length, 5);
+  near(g.area(out), 11.5);
+});

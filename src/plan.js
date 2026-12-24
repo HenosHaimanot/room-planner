@@ -9,6 +9,7 @@ export function createPlan(canvas, getLayout, { onSelect, onChange }) {
   const pointers = new Map();
   let selected = null;
   let drag = null;
+  let picking = null; // { points, changed } while choosing AR reference corners
 
   const toScreen = (p) => ({
     x: (p.x - view.x) * view.scale + canvas.clientWidth / 2,
@@ -97,6 +98,36 @@ export function createPlan(canvas, getLayout, { onSelect, onChange }) {
       ctx.stroke();
       if (item.w * view.scale > 44) label(item.name, toScreen(item));
     }
+    if (picking) drawPicks();
+  }
+
+  function drawPicks() {
+    for (const room of getLayout().rooms) {
+      for (const p of room.points) {
+        const s = toScreen(p);
+        const n = picking.points.findIndex((q) => dist(p, q) < 0.01);
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, n < 0 ? 8 : 13, 0, Math.PI * 2);
+        ctx.fillStyle = n < 0 ? '#fff' : '#1668e3';
+        ctx.fill();
+        ctx.strokeStyle = '#1668e3';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        if (n >= 0) label(String(n + 1), s, '#fff');
+      }
+    }
+  }
+
+  function pick(at) {
+    const near = getLayout().rooms.flatMap((r) => r.points)
+      .map((p) => ({ p, d: dist(toScreen(p), at) }))
+      .sort((a, b) => a.d - b.d)[0];
+    if (!near || near.d > 30) return;
+    const i = picking.points.findIndex((q) => dist(near.p, q) < 0.01);
+    if (i >= 0) picking.points.splice(i, 1);
+    else if (picking.points.length < 2) picking.points.push({ ...near.p });
+    picking.changed(picking.points);
+    draw();
   }
 
   function hit(world) {
@@ -132,6 +163,10 @@ export function createPlan(canvas, getLayout, { onSelect, onChange }) {
       return;
     }
     const at = local(e), world = toWorld(at);
+    if (picking) { // taps choose corners; drags only pan
+      drag = { start: at, moved: false, view: { ...view } };
+      return;
+    }
     const sel = hit(world);
     select(sel);
     const object = find(sel);
@@ -166,12 +201,16 @@ export function createPlan(canvas, getLayout, { onSelect, onChange }) {
       const others = getLayout().rooms.filter((r) => r !== object).flatMap((r) => r.points);
       const snap = snapOffset(moved, others, 14 / view.scale);
       object.points = moved.map((p) => ({ x: p.x + snap.x, y: p.y + snap.y }));
+      if (original.raw) {
+        object.raw = original.raw.map((p) => ({ x: p.x + dx + snap.x, y: p.y + dy + snap.y }));
+      }
     }
     draw();
   });
 
   const end = (e) => {
     pointers.delete(e.pointerId);
+    if (picking && drag && !drag.moved && e.type === 'pointerup') pick(drag.start);
     if (drag?.moved && drag.object) onChange();
     drag = null;
   };
@@ -194,6 +233,18 @@ export function createPlan(canvas, getLayout, { onSelect, onChange }) {
     draw();
   }
 
-  return { draw, fit, select, centre: () => ({ x: view.x, y: view.y }),
+  function startPick(changed) {
+    select(null);
+    picking = { points: [], changed };
+    changed(picking.points);
+    draw();
+  }
+  const picked = () => picking.points;
+  function stopPick() {
+    picking = null;
+    draw();
+  }
+
+  return { draw, fit, select, startPick, stopPick, picked, centre: () => ({ x: view.x, y: view.y }),
     selected: () => selected };
 }

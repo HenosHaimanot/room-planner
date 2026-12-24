@@ -28,3 +28,7 @@ dialog menu { display: flex; justify-content: flex-end; gap: 8px; margin: 0; pad
 #ar-hint { margin: 0 auto; padding: 10px 14px; border-radius: 10px; background: rgba(0,0,0,.65);
   color: #fff; text-align: center; }
 .ar-buttons { display: flex; gap: 8px; justify-content: center; }
+#pick { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; padding: 8px; }
+#pick p { width: 100%; margin: 0; }
+.ar-option { margin: auto auto 8px; padding: 8px 12px; border-radius: 10px; background: rgba(0,0,0,.65);
+  color: #fff; }

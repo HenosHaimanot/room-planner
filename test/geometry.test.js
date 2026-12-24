@@ -63,3 +63,9 @@ test('squaring keeps a deliberately angled wall', () => {
   assert.equal(out.length, 5);
   near(g.area(out), 11.5);
 });
+
+test('line of sight meets the floor', () => {
+  const ray = { origin: { x: 1, y: 1.5, z: 2 }, dir: { x: 0.6, y: -0.6, z: 0 } };
+  assert.deepEqual(g.floorPoint(ray, 0), { x: 2.5, y: 2 });
+  assert.equal(g.floorPoint({ ...ray, dir: { x: 1, y: 0.1, z: 0 } }, 0), null);
+});

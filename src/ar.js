@@ -1,6 +1,6 @@
 // Camera AR using WebXR hit testing (Chrome on ARCore-capable Android).
 import * as THREE from '../vendor/three.module.js';
-import { dist, alignment, squareRoom, formatLength, formatArea, area } from './geometry.js';
+import { dist, alignment, squareRoom, floorPoint, formatLength, formatArea, area } from './geometry.js';
 
 export async function arSupported() {
   try {
@@ -44,6 +44,7 @@ export async function startAr({ mode, refs, layout, overlay, onRoom, onEnd }) {
   const undo = overlay.querySelector('#ar-undo');
   const finish = overlay.querySelector('#ar-finish');
   const done = overlay.querySelector('#ar-done');
+  const refloor = overlay.querySelector('#ar-floor');
   const square = overlay.querySelector('#ar-square');
   square.parentElement.hidden = mode === 'view';
   finish.hidden = mode === 'view';
@@ -52,7 +53,11 @@ export async function startAr({ mode, refs, layout, overlay, onRoom, onEnd }) {
   add.hidden = false;
 
   let points = []; // plan coordinates (x, y = world x, z)
-  let floorY = 0;
+  let rays = []; // line of sight for each point, so it can move to a corrected floor
+  let floorY = null; // unknown until the user sets it on open floor
+  let lastFloorY = null;
+  let sight = null; // where the camera is looking now
+  let cameraY = 0;
   let aligned = false;
 
   const vec = (p, up = 0) => new THREE.Vector3(p.x, floorY + up, p.y);
@@ -71,6 +76,7 @@ export async function startAr({ mode, refs, layout, overlay, onRoom, onEnd }) {
 
   function redraw() {
     drawing.clear();
+    if (floorY === null) return;
     for (const p of points) {
       const dot = new THREE.Mesh(new THREE.SphereGeometry(0.03),
         new THREE.MeshBasicMaterial({ color: 0x39d98a }));
@@ -88,7 +94,12 @@ export async function startAr({ mode, refs, layout, overlay, onRoom, onEnd }) {
   }
 
   function status() {
-    if (!reticle.visible) return 'Move your phone slowly and point it at the floor.';
+    if (floorY === null) {
+      return reticle.visible
+        ? 'Ring flat on open carpet, not furniture? Tap Set floor.'
+        : 'Aim at open floor a few steps away and move your phone slowly.';
+    }
+    if (!reticle.visible) return 'Tilt your phone down towards the floor.';
     if (mode === 'view') {
       return `Aim at the spot for corner ${points.length + 1} on your plan, then tap Mark corner.`;
     }
@@ -120,12 +131,24 @@ export async function startAr({ mode, refs, layout, overlay, onRoom, onEnd }) {
     }
   }
 
+  function setFloor() {
+    floorY = reticle.matrix.elements[13];
+    if (lastFloorY !== null) world.position.y += floorY - lastFloorY;
+    lastFloorY = floorY;
+    points = rays.map((ray, i) => floorPoint(ray, floorY) || points[i]);
+    redraw();
+    hint.textContent = `Floor set, ${formatLength(cameraY - floorY, layout.units)} below your phone.`;
+    holdHint = performance.now() + 2500;
+  }
+
   add.onclick = () => {
     if (!reticle.visible || aligned) return;
+    if (floorY === null) return setFloor();
     const p = current();
     if (points.length && dist(points.at(-1), p) < 0.1) return; // double tap
-    if (!points.length) floorY = reticle.matrix.elements[13];
     points.push(p);
+    rays.push(sight);
+    holdHint = 0;
     redraw();
     if (mode === 'view' && points.length === 2) {
       aligned = true;
@@ -135,14 +158,23 @@ export async function startAr({ mode, refs, layout, overlay, onRoom, onEnd }) {
     }
   };
 
+  refloor.onclick = () => {
+    floorY = null;
+    holdHint = 0;
+    redraw();
+  };
+
   undo.onclick = () => {
     if (aligned) {
       aligned = false;
       add.hidden = false;
       world.clear();
+      world.position.y = 0;
       points = [];
+      rays = [];
     }
     points.pop();
+    rays.pop();
     redraw();
   };
 
@@ -150,10 +182,13 @@ export async function startAr({ mode, refs, layout, overlay, onRoom, onEnd }) {
     if (points.length < 3) return;
     const squared = square.checked && squareRoom(points);
     const made = onRoom(squared || points, squared ? points : undefined);
+    const before = world.children.length;
     walls(squared || points, 0xffffff);
+    for (const shape of world.children.slice(before)) shape.position.y -= world.position.y;
     hint.textContent = `Saved ${made.name}: ${formatArea(area(squared || points), layout.units)}`;
     holdHint = performance.now() + 3000;
     points = [];
+    rays = [];
     redraw();
   };
 
@@ -186,12 +221,29 @@ export async function startAr({ mode, refs, layout, overlay, onRoom, onEnd }) {
 
   renderer.setAnimationLoop((time, frame) => {
     if (!frame) return;
-    const results = frame.getHitTestResults(source);
-    const pose = results[0]?.getPose(renderer.xr.getReferenceSpace());
-    reticle.visible = Boolean(pose) && !aligned;
-    if (pose) reticle.matrix.fromArray(pose.transform.matrix);
+    const space = renderer.xr.getReferenceSpace();
+    const viewer = frame.getViewerPose(space)?.transform.matrix;
+    if (viewer) {
+      cameraY = viewer[13];
+      sight = { origin: { x: viewer[12], y: viewer[13], z: viewer[14] },
+        dir: { x: -viewer[8], y: -viewer[9], z: -viewer[10] } };
+    }
+    if (floorY === null) {
+      // Only level surfaces well below the phone can be the floor.
+      const found = frame.getHitTestResults(source)
+        .map((result) => result.getPose(space)?.transform.matrix)
+        .find((m) => m && m[5] > 0.9 && cameraY - m[13] > 0.6);
+      reticle.visible = Boolean(found);
+      if (found) reticle.matrix.fromArray(found);
+    } else {
+      const p = viewer && floorPoint(sight, floorY);
+      reticle.visible = Boolean(p) && !aligned;
+      if (p) reticle.matrix.makeTranslation(p.x, floorY, p.y);
+    }
+    add.textContent = floorY === null ? 'Set floor' : 'Mark corner';
+    refloor.hidden = floorY === null || aligned;
     if (time > holdHint) hint.textContent = aligned ? placedText() : status();
-    finish.disabled = points.length < 3;
+    finish.disabled = floorY === null || points.length < 3;
     undo.disabled = !points.length;
     renderer.render(scene, camera);
   });

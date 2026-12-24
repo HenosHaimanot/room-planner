@@ -153,3 +153,13 @@ export function squareRoom(points) {
     return { x: a.x + da.x * t, y: a.y + da.y * t };
   });
 }
+
+/**
+ * Where the camera's line of sight meets the floor, in plan coordinates.
+ * origin and dir are 3D, with y up. Null if aimed level, upwards or too far.
+ */
+export function floorPoint({ origin, dir }, floorY, range = 12) {
+  const t = (floorY - origin.y) / dir.y;
+  if (!(t > 0) || t * Math.hypot(dir.x, dir.z) > range) return null;
+  return { x: origin.x + dir.x * t, y: origin.z + dir.z * t };
+}

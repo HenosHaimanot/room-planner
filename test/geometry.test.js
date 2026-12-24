@@ -69,3 +69,22 @@ test('line of sight meets the floor', () => {
   assert.deepEqual(g.floorPoint(ray, 0), { x: 2.5, y: 2 });
   assert.equal(g.floorPoint({ ...ray, dir: { x: 1, y: 0.1, z: 0 } }, 0), null);
 });
+
+test('moving a corner keeps a square room square', () => {
+  const out = g.moveCorner(rect, 2, { x: 5, y: 3.5 }, true);
+  assert.deepEqual(out, [{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 3.5 }, { x: 0, y: 3.5 }]);
+  assert.deepEqual(g.moveCorner(rect, 2, { x: 5, y: 3.5 }, false)[1], rect[1]);
+});
+
+test('door taps snap onto the nearest wall', () => {
+  const door = g.doorFrom({ x: 1, y: 0.1 }, { x: 1.9, y: 0.16 }, [{ points: rect }]);
+  near(door.y, 0);
+  near(door.angle, 0);
+  assert.ok(Math.abs(door.w - 0.902) < 0.001);
+});
+
+test('a connected room follows its neighbour only when nearly aligned', () => {
+  const turned = (angle) => rect.map((p) => g.rotate(p, angle));
+  near(g.mainDirection(g.squareRoom(turned(0.05), 0)), 0);
+  near(g.mainDirection(g.squareRoom(turned(0.4), 0)), 0.4);
+});

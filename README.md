@@ -6,6 +6,8 @@ Plan room layouts with your phone camera. Runs in Chrome on ARCore-capable Andro
 - **Add by size:** add a rectangular room, optionally as a planned addition.
 - **Arrange:** drag rooms and furniture, resize and rotate furniture.
 - **Square walls:** select a saved room to fix its angles, or undo it.
+- **Adjust:** drag a selected room's corners on the plan, or in AR aim at a corner and grab it.
+- **Doors and connected rooms:** in AR, mark both sides of a door frame, then add the room behind it.
 - **View in AR:** choose two corners on the plan, mark the same two in the room, and see the layout full size.
   After restoring a backup, this puts it back in place.
 

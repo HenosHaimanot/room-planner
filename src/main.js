@@ -49,21 +49,11 @@ function addRoom(points, raw) {
   return room;
 }
 
-// Each AR session has its own origin, so park newly scanned rooms beside the old ones.
-function makeSessionPlacer() {
-  const existing = layout.rooms.flatMap((r) => r.points);
-  let offset = null;
-  return (points, raw) => {
-    if (!offset) {
-      offset = { x: 0, y: 0 };
-      if (existing.length) {
-        offset.x = Math.max(...existing.map((p) => p.x)) + 1 - Math.min(...points.map((p) => p.x));
-        offset.y = Math.min(...existing.map((p) => p.y)) - Math.min(...points.map((p) => p.y));
-      }
-    }
-    const park = (list) => list.map((p) => ({ x: p.x + offset.x, y: p.y + offset.y }));
-    return addRoom(park(points), raw && park(raw));
-  };
+function addDoor(shape) {
+  const door = { id: newId(), name: 'Door', ...shape };
+  layout.items.push(door);
+  commit();
+  return door;
 }
 
 async function openAr(mode, refs) {
@@ -74,8 +64,8 @@ async function openAr(mode, refs) {
     return;
   }
   try {
-    await startAr({ mode, refs, layout, overlay: $('ar'), onRoom: makeSessionPlacer(),
-      onEnd: () => plan.fit() });
+    await startAr({ mode, refs, layout, overlay: $('ar'), onRoom: addRoom, onDoor: addDoor,
+      onChange: commit, onEnd: () => plan.fit() });
   } catch (error) {
     alert(`Could not start AR: ${error.message}`);
   }

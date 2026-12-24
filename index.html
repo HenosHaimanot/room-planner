@@ -60,8 +60,16 @@
 
   <div id="ar" hidden>
     <p id="ar-hint"></p>
-    <label class="ar-option"><input id="ar-square" type="checkbox" checked> Square corners when closing</label>
-    <button id="ar-floor" class="ar-option" hidden>Reset floor</button>
+    <label class="ar-option"><input id="ar-square" type="checkbox" checked> Keep corners square</label>
+    <div class="ar-buttons" id="ar-tools" hidden>
+      <button data-tool="adjust">Adjust</button>
+      <button data-tool="door">Door</button>
+      <button data-tool="room">New room</button>
+    </div>
+    <div class="ar-buttons">
+      <button id="ar-floor" hidden>Reset floor</button>
+      <button id="ar-realign" hidden>Realign</button>
+    </div>
     <div class="ar-buttons">
       <button id="ar-undo">Undo</button>
       <button id="ar-add" class="primary">Mark corner</button>

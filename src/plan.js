@@ -1,6 +1,7 @@
 // Top-down floor plan: draw, pan, pinch-zoom, drag rooms and furniture.
 import {
-  dist, area, centroid, pointInPolygon, itemCorners, snapOffset, formatLength, formatArea,
+  dist, area, centroid, pointInPolygon, itemCorners, snapOffset, moveCorner, formatLength,
+  formatArea,
 } from './geometry.js';
 
 export function createPlan(canvas, getLayout, { onSelect, onChange }) {
@@ -99,6 +100,18 @@ export function createPlan(canvas, getLayout, { onSelect, onChange }) {
       if (item.w * view.scale > 44) label(item.name, toScreen(item));
     }
     if (picking) drawPicks();
+    else if (selected?.type === 'room') {
+      for (const p of find(selected)?.points ?? []) {
+        const s = toScreen(p);
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, 8, 0, Math.PI * 2);
+        ctx.fillStyle = '#fff';
+        ctx.fill();
+        ctx.strokeStyle = '#1668e3';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+    }
   }
 
   function drawPicks() {
@@ -167,6 +180,14 @@ export function createPlan(canvas, getLayout, { onSelect, onChange }) {
       drag = { start: at, moved: false, view: { ...view } };
       return;
     }
+    // A corner handle of the selected room wins over whatever is under it.
+    const room = selected?.type === 'room' && find(selected);
+    const corner = room ? room.points.findIndex((p) => dist(toScreen(p), at) < 22) : -1;
+    if (corner >= 0) {
+      drag = { start: at, object: room, type: 'corner', corner, moved: false,
+        original: structuredClone(room) };
+      return;
+    }
     const sel = hit(world);
     select(sel);
     const object = find(sel);
@@ -193,6 +214,11 @@ export function createPlan(canvas, getLayout, { onSelect, onChange }) {
     if (!object) {
       view.x = drag.view.x - dx;
       view.y = drag.view.y - dy;
+    } else if (drag.type === 'corner') {
+      const from = original.points[drag.corner];
+      object.points = moveCorner(original.points, drag.corner,
+        { x: from.x + dx, y: from.y + dy }, true);
+      delete object.raw;
     } else if (drag.type === 'item') {
       object.x = original.x + dx;
       object.y = original.y + dy;
@@ -211,7 +237,10 @@ export function createPlan(canvas, getLayout, { onSelect, onChange }) {
   const end = (e) => {
     pointers.delete(e.pointerId);
     if (picking && drag && !drag.moved && e.type === 'pointerup') pick(drag.start);
-    if (drag?.moved && drag.object) onChange();
+    if (drag?.moved && drag.object) {
+      onChange();
+      onSelect(selected && { type: selected.type, object: find(selected) });
+    }
     drag = null;
   };
   canvas.addEventListener('pointerup', end);

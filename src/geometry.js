@@ -89,14 +89,27 @@ export const toMetres = (value, units) => (units === 'm' ? value : value * 0.304
 export const fromMetres = (m, units) => (units === 'm' ? m : m / 0.3048);
 
 const SAME_CORNER = 0.25; // taps closer than this are one corner
+const NEARLY = (8 * Math.PI) / 180;
 const SNAP_LIMIT = (25 * Math.PI) / 180; // walls further off square are deliberate angles
+
+/** Length-weighted wall direction, treating walls 90° apart as equal. */
+export function mainDirection(points) {
+  let sin = 0, cos = 0;
+  points.forEach((a, i) => {
+    const b = points[(i + 1) % points.length];
+    const angle = 4 * Math.atan2(b.y - a.y, b.x - a.x);
+    sin += dist(a, b) * Math.sin(angle);
+    cos += dist(a, b) * Math.cos(angle);
+  });
+  return Math.atan2(sin, cos) / 4;
+}
 
 /**
  * Makes a roughly right-angled room exact: merges repeated taps, finds the
  * room's main direction, straightens walls to it and rejoins the corners.
  * Returns null if the result would not be a room.
  */
-export function squareRoom(points) {
+export function squareRoom(points, direction) {
   const corners = [];
   for (const p of points) {
     const last = corners.at(-1);
@@ -114,10 +127,11 @@ export function squareRoom(points) {
     const b = corners[(i + 1) % corners.length];
     return { a, b, length: dist(a, b), angle: Math.atan2(b.y - a.y, b.x - a.x) };
   });
-  // Length-weighted average direction, treating angles 90° apart as equal.
-  const main = Math.atan2(
-    edges.reduce((s, e) => s + e.length * Math.sin(4 * e.angle), 0),
-    edges.reduce((s, e) => s + e.length * Math.cos(4 * e.angle), 0)) / 4;
+  // Use the neighbouring room's direction only if this room is nearly aligned with it.
+  let main = mainDirection(corners);
+  if (direction !== undefined && Math.abs(Math.sin(4 * (direction - main))) < Math.sin(4 * NEARLY)) {
+    main = direction;
+  }
 
   // Each wall becomes a line: a direction through a point.
   const walls = edges.map((e) => {
@@ -162,4 +176,54 @@ export function floorPoint({ origin, dir }, floorY, range = 12) {
   const t = (floorY - origin.y) / dir.y;
   if (!(t > 0) || t * Math.hypot(dir.x, dir.z) > range) return null;
   return { x: origin.x + dir.x * t, y: origin.z + dir.z * t };
+}
+
+/** Closest point to p on the segment a–b. */
+export function closestOnSegment(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return { x: a.x + dx * t, y: a.y + dy * t };
+}
+
+/**
+ * New corner list with corner i moved to `to`. With keepSquare, if the corner
+ * is a right angle its neighbours slide too, so the walls stay square.
+ */
+export function moveCorner(points, i, to, keepSquare) {
+  const n = points.length, at = points[i];
+  const out = points.map((p) => ({ x: p.x, y: p.y }));
+  out[i] = { x: to.x, y: to.y };
+  const sides = [(i + n - 1) % n, (i + 1) % n];
+  const [u, v] = sides.map((j) => {
+    const length = dist(at, points[j]) || 1;
+    return { x: (points[j].x - at.x) / length, y: (points[j].y - at.y) / length };
+  });
+  if (!keepSquare || Math.abs(u.x * v.x + u.y * v.y) > 0.05) return out;
+  const dx = to.x - at.x, dy = to.y - at.y;
+  sides.forEach((j, k) => {
+    const wall = k ? v : u; // the wall to this neighbour keeps its direction
+    const along = dx * wall.x + dy * wall.y;
+    out[j] = { x: points[j].x + dx - along * wall.x, y: points[j].y + dy - along * wall.y };
+  });
+  return out;
+}
+
+/** A door drawn from two taps on its frame, pulled onto the nearest wall. */
+export function doorFrom(a, b, rooms) {
+  let best = null, bestDist = 0.5;
+  const mid = centroid([a, b]);
+  for (const { points } of rooms) {
+    points.forEach((p, i) => {
+      const q = points[(i + 1) % points.length];
+      const d = dist(mid, closestOnSegment(mid, p, q));
+      if (d < bestDist) [best, bestDist] = [[p, q], d];
+    });
+  }
+  let angle = Math.atan2(b.y - a.y, b.x - a.x);
+  let centre = mid;
+  if (best) {
+    angle = Math.atan2(best[1].y - best[0].y, best[1].x - best[0].x);
+    centre = closestOnSegment(mid, ...best);
+  }
+  return { x: centre.x, y: centre.y, w: dist(a, b), d: 0.12, h: 2.03, angle };
 }

@@ -1,6 +1,9 @@
 // Camera AR using WebXR hit testing (Chrome on ARCore-capable Android).
 import * as THREE from '../vendor/three.module.js';
-import { dist, alignment, squareRoom, floorPoint, formatLength, formatArea, area } from './geometry.js';
+import {
+  dist, area, alignment, squareRoom, mainDirection, moveCorner, doorFrom, floorPoint,
+  formatLength, formatArea,
+} from './geometry.js';
 
 export async function arSupported() {
   try {
@@ -16,7 +19,13 @@ export async function arSupported() {
  * mode 'view': re-tap two saved corners (refs), then see the layout's walls
  *              and furniture at full size.
  */
-export async function startAr({ mode, refs, layout, overlay, onRoom, onEnd }) {
+/**
+ * mode 'scan': mark floor corners to create rooms.
+ * mode 'view': re-tap two saved corners (refs) to place the saved layout.
+ * Once something is placed, both modes can adjust corners, mark doors and add
+ * rooms, all in their real positions relative to each other.
+ */
+export async function startAr({ mode, refs, layout, overlay, onRoom, onDoor, onChange, onEnd }) {
   const session = await navigator.xr.requestSession('immersive-ar', {
     requiredFeatures: ['hit-test', 'local-floor', 'dom-overlay'],
     domOverlay: { root: overlay },
@@ -35,31 +44,37 @@ export async function startAr({ mode, refs, layout, overlay, onRoom, onEnd }) {
   reticle.visible = false;
   scene.add(reticle);
 
-  const drawing = new THREE.Group(); // corners and walls being marked
-  const world = new THREE.Group(); // finished rooms and furniture
+  const drawing = new THREE.Group(); // points being marked
+  const world = new THREE.Group(); // placed rooms, doors and furniture
   scene.add(drawing, world);
 
-  const hint = overlay.querySelector('#ar-hint');
-  const add = overlay.querySelector('#ar-add');
-  const undo = overlay.querySelector('#ar-undo');
-  const finish = overlay.querySelector('#ar-finish');
-  const done = overlay.querySelector('#ar-done');
-  const refloor = overlay.querySelector('#ar-floor');
-  const square = overlay.querySelector('#ar-square');
-  square.parentElement.hidden = mode === 'view';
-  finish.hidden = mode === 'view';
-  undo.hidden = false;
-  undo.textContent = mode === 'view' ? 'Redo corners' : 'Undo';
-  add.hidden = false;
+  const $ = (id) => overlay.querySelector(`#${id}`);
+  const hint = $('ar-hint');
+  const add = $('ar-add');
+  const undo = $('ar-undo');
+  const finish = $('ar-finish');
+  const done = $('ar-done');
+  const square = $('ar-square');
+  const refloor = $('ar-floor');
+  const realign = $('ar-realign');
+  const tools = $('ar-tools');
 
-  let points = []; // plan coordinates (x, y = world x, z)
+  let points = []; // being marked, in AR floor coordinates (x, y = world x, z)
   let rays = []; // line of sight for each point, so it can move to a corrected floor
   let floorY = null; // unknown until the user sets it on open floor
-  let lastFloorY = null;
   let sight = null; // where the camera is looking now
   let cameraY = 0;
-  let aligned = false;
+  let move = null; // plan -> AR transform; null until something is placed
+  let back = null; // AR -> plan
+  let tool = 'adjust'; // once placed: 'adjust' | 'door' | 'room'
+  let held = null; // corner being moved: { room, index }
+  const history = []; // layout before each change made in this session
+  // A new scan has its own origin, so only what it adds can be shown in place.
+  const shown = mode === 'view' ? null : new Set();
 
+  const rooms = () => layout.rooms.filter((r) => !shown || shown.has(r.id));
+  const items = () => layout.items.filter((i) => !shown || shown.has(i.id));
+  const marking = () => !move || tool === 'room' || tool === 'door';
   const vec = (p, up = 0) => new THREE.Vector3(p.x, floorY + up, p.y);
 
   function line(group, list, color, closed) {
@@ -68,29 +83,100 @@ export async function startAr({ mode, refs, layout, overlay, onRoom, onEnd }) {
     group.add(new Type(geometry, new THREE.LineBasicMaterial({ color })));
   }
 
-  function walls(roomPoints, color) {
-    line(world, roomPoints.map((p) => vec(p, 0.01)), color, true);
-    line(world, roomPoints.map((p) => vec(p, 2.4)), color, true);
-    for (const p of roomPoints) line(world, [vec(p), vec(p, 2.4)], color);
+  function dot(group, at, color, size = 0.03) {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(size),
+      new THREE.MeshBasicMaterial({ color }));
+    mesh.position.copy(vec(at));
+    group.add(mesh);
   }
 
-  function redraw() {
+  function drawMarks() {
     drawing.clear();
     if (floorY === null) return;
-    for (const p of points) {
-      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.03),
-        new THREE.MeshBasicMaterial({ color: 0x39d98a }));
-      dot.position.copy(vec(p));
-      drawing.add(dot);
-    }
+    for (const p of points) dot(drawing, p, 0x39d98a);
     if (points.length > 1) line(drawing, points.map((p) => vec(p, 0.01)), 0x39d98a);
   }
 
-  function placedText() {
-    const gap = Math.abs(dist(points[0], points[1]) - dist(refs[0], refs[1]));
-    if (gap < 0.25) return 'Layout is in place. Walk around it.';
-    return `Those corners are ${formatLength(gap, layout.units)} off the saved distance. ` +
-      'Check you chose the right ones, or tap Redo corners.';
+  function drawWorld() {
+    world.clear();
+    if (!move || floorY === null) return;
+    for (const room of rooms()) {
+      const corners = room.points.map(move.apply);
+      const color = room.planned ? 0xffaa32 : 0xffffff;
+      line(world, corners.map((p) => vec(p, 0.01)), color, true);
+      line(world, corners.map((p) => vec(p, 2.4)), color, true);
+      for (const p of corners) {
+        line(world, [vec(p), vec(p, 2.4)], color);
+        if (tool === 'adjust') dot(world, p, 0x4da3ff, 0.04);
+      }
+    }
+    for (const item of items()) {
+      const tint = item.name === 'Door' ? 0x4da3ff : 0x39d98a;
+      const box = new THREE.BoxGeometry(item.w, item.h, item.d);
+      const group = new THREE.Group();
+      group.add(
+        new THREE.Mesh(box, new THREE.MeshBasicMaterial(
+          { color: tint, transparent: true, opacity: 0.3, depthWrite: false })),
+        new THREE.LineSegments(new THREE.EdgesGeometry(box),
+          new THREE.LineBasicMaterial({ color: tint })));
+      group.position.copy(vec(move.apply(item), item.h / 2));
+      group.rotation.y = -(item.angle + move.angle); // plan turns clockwise, three.js the other way
+      world.add(group);
+    }
+  }
+
+  function place(from, to) {
+    move = alignment(from[0], from[1], to[0], to[1]);
+    back = alignment(to[0], to[1], from[0], from[1]);
+  }
+
+  function clearMarks() {
+    points = [];
+    rays = [];
+    drawMarks();
+  }
+
+  function setTool(next) {
+    tool = next;
+    held = null;
+    holdHint = 0;
+    clearMarks();
+    drawWorld();
+  }
+
+  function remember() {
+    history.push(JSON.stringify({ rooms: layout.rooms, items: layout.items }));
+  }
+
+  function say(text, ms = 3000) {
+    hint.textContent = text;
+    holdHint = performance.now() + ms;
+  }
+
+  function current() {
+    const m = reticle.matrix.elements;
+    return { x: m[12], y: m[14] };
+  }
+
+  /** The placed corner under the ring, if any. */
+  function cornerAtRing() {
+    if (!move || !reticle.visible) return null;
+    const at = back.apply(current());
+    let best = null, bestDist = 0.4;
+    for (const room of rooms()) {
+      room.points.forEach((p, index) => {
+        const d = dist(p, at);
+        if (d < bestDist) [best, bestDist] = [{ room, index }, d];
+      });
+    }
+    return best;
+  }
+
+  function wallLengths({ room, index }) {
+    const n = room.points.length;
+    return [(index + n - 1) % n, (index + 1) % n]
+      .map((j) => formatLength(dist(room.points[index], room.points[j]), layout.units))
+      .join(' and ');
   }
 
   function status() {
@@ -100,97 +186,133 @@ export async function startAr({ mode, refs, layout, overlay, onRoom, onEnd }) {
         : 'Aim at open floor a few steps away and move your phone slowly.';
     }
     if (!reticle.visible) return 'Tilt your phone down towards the floor.';
-    if (mode === 'view') {
-      return `Aim at the spot for corner ${points.length + 1} on your plan, then tap Mark corner.`;
+    const many = `${points.length} corner${points.length === 1 ? '' : 's'}`;
+    const next = () => formatLength(dist(points.at(-1), current()), layout.units);
+    if (!move) {
+      if (mode === 'view') {
+        return `Aim at the spot for corner ${points.length + 1} on your plan, then tap Mark corner.`;
+      }
+      return points.length ? `${many} · next wall ${next()}`
+        : 'Aim the ring at a floor corner, then tap Mark corner.';
     }
-    if (!points.length) return 'Aim the ring at a floor corner, then tap Mark corner.';
-    const here = current();
-    const live = formatLength(dist(points.at(-1), here), layout.units);
-    return `${points.length} corner${points.length > 1 ? 's' : ''} · next wall ${live}`;
-  }
-
-  function current() {
-    const m = reticle.matrix.elements;
-    return { x: m[12], y: m[14] };
-  }
-
-  function showLayout(move) {
-    for (const r of layout.rooms) walls(r.points.map(move.apply), r.planned ? 0xffaa32 : 0xffffff);
-    for (const item of layout.items) {
-      const at = move.apply(item);
-      const box = new THREE.BoxGeometry(item.w, item.h, item.d);
-      const group = new THREE.Group();
-      group.add(
-        new THREE.Mesh(box, new THREE.MeshBasicMaterial(
-          { color: 0x39d98a, transparent: true, opacity: 0.3, depthWrite: false })),
-        new THREE.LineSegments(new THREE.EdgesGeometry(box),
-          new THREE.LineBasicMaterial({ color: 0x39d98a })));
-      group.position.copy(vec(at, item.h / 2));
-      group.rotation.y = -(item.angle + move.angle); // plan turns clockwise, three.js the other way
-      world.add(group);
+    if (tool === 'door') {
+      return points.length ? `Now the other side of the frame · ${next()} wide`
+        : 'Aim where one side of the door frame meets the floor.';
     }
+    if (tool === 'room') {
+      return points.length ? `${many} · next wall ${next()}`
+        : 'Mark the new room’s corners, one after another.';
+    }
+    if (held) return `Walls here: ${wallLengths(held)}. Tap Drop corner when it lines up.`;
+    const gap = mode === 'view' && refs.gap;
+    if (gap > 0.25) {
+      return `Your two taps were ${formatLength(gap, layout.units)} off the saved distance. Tap Realign.`;
+    }
+    return cornerAtRing() ? 'Tap Grab corner to move this corner.'
+      : 'Aim at a blue corner to adjust it, or choose Door or New room.';
   }
 
   function setFloor() {
     floorY = reticle.matrix.elements[13];
-    if (lastFloorY !== null) world.position.y += floorY - lastFloorY;
-    lastFloorY = floorY;
     points = rays.map((ray, i) => floorPoint(ray, floorY) || points[i]);
-    redraw();
-    hint.textContent = `Floor set, ${formatLength(cameraY - floorY, layout.units)} below your phone.`;
-    holdHint = performance.now() + 2500;
+    drawMarks();
+    drawWorld();
+    say(`Floor set, ${formatLength(cameraY - floorY, layout.units)} below your phone.`, 2500);
+  }
+
+  function dropOrGrab() {
+    if (held) {
+      held = null;
+      onChange();
+      return;
+    }
+    held = cornerAtRing();
+    if (!held) return;
+    remember();
+    delete held.room.raw; // hand-adjusted corners replace the measured ones
   }
 
   add.onclick = () => {
-    if (!reticle.visible || aligned) return;
+    if (!reticle.visible) return;
     if (floorY === null) return setFloor();
+    if (!marking()) return dropOrGrab();
     const p = current();
     if (points.length && dist(points.at(-1), p) < 0.1) return; // double tap
     points.push(p);
     rays.push(sight);
     holdHint = 0;
-    redraw();
-    if (mode === 'view' && points.length === 2) {
-      aligned = true;
-      add.hidden = true;
-      showLayout(alignment(refs[0], refs[1], points[0], points[1]));
-      drawing.clear();
+    drawMarks();
+    if (!move && mode === 'view' && points.length === 2) {
+      refs.gap = Math.abs(dist(points[0], points[1]) - dist(refs[0], refs[1]));
+      place(refs, points);
+      setTool('adjust');
+    } else if (tool === 'door' && points.length === 2) {
+      remember();
+      const door = onDoor(doorFrom(back.apply(points[0]), back.apply(points[1]), rooms()));
+      shown?.add(door.id);
+      setTool('adjust');
+      say(`Door added, ${formatLength(door.w, layout.units)} wide. Open it and tap New room.`, 4000);
     }
-  };
-
-  refloor.onclick = () => {
-    floorY = null;
-    holdHint = 0;
-    redraw();
-  };
-
-  undo.onclick = () => {
-    if (aligned) {
-      aligned = false;
-      add.hidden = false;
-      world.clear();
-      world.position.y = 0;
-      points = [];
-      rays = [];
-    }
-    points.pop();
-    rays.pop();
-    redraw();
   };
 
   finish.onclick = () => {
     if (points.length < 3) return;
-    const squared = square.checked && squareRoom(points);
-    const made = onRoom(squared || points, squared ? points : undefined);
-    const before = world.children.length;
-    walls(squared || points, 0xffffff);
-    for (const shape of world.children.slice(before)) shape.position.y -= world.position.y;
-    hint.textContent = `Saved ${made.name}: ${formatArea(area(squared || points), layout.units)}`;
-    holdHint = performance.now() + 3000;
-    points = [];
-    rays = [];
-    redraw();
+    remember();
+    // Square a connected room to the walls already there.
+    const near = move && rooms()[0];
+    const direction = near ? mainDirection(near.points.map(move.apply)) : undefined;
+    const squared = square.checked && squareRoom(points, direction);
+    const marked = squared || points;
+    if (!move) {
+      // First room of a new scan: park it beside the rooms already on the plan.
+      const old = layout.rooms.flatMap((r) => r.points);
+      const shift = old.length ? {
+        x: Math.max(...old.map((p) => p.x)) + 1 - Math.min(...marked.map((p) => p.x)),
+        y: Math.min(...old.map((p) => p.y)) - Math.min(...marked.map((p) => p.y)),
+      } : { x: 0, y: 0 };
+      place([{ x: 0, y: 0 }, { x: 1, y: 0 }],
+        [{ x: -shift.x, y: -shift.y }, { x: 1 - shift.x, y: -shift.y }]);
+    }
+    const room = onRoom(marked.map(back.apply), squared ? points.map(back.apply) : undefined);
+    shown?.add(room.id);
+    setTool('adjust');
+    say(`Saved ${room.name}: ${formatArea(area(room.points), layout.units)}`);
   };
+
+  undo.onclick = () => {
+    holdHint = 0;
+    if (points.length) {
+      points.pop();
+      rays.pop();
+      return drawMarks();
+    }
+    held = null;
+    const before = history.pop();
+    if (!before) return;
+    Object.assign(layout, JSON.parse(before));
+    onChange();
+    drawWorld();
+  };
+
+  realign.onclick = () => {
+    move = back = null;
+    setTool('adjust');
+  };
+
+  refloor.onclick = () => {
+    floorY = null;
+    held = null;
+    holdHint = 0;
+    drawMarks();
+    drawWorld();
+  };
+
+  for (const button of tools.querySelectorAll('button')) {
+    button.onclick = () => {
+      if (held) onChange();
+      setTool(button.dataset.tool);
+    };
+  }
 
   done.onclick = () => session.end();
 
@@ -206,6 +328,7 @@ export async function startAr({ mode, refs, layout, overlay, onRoom, onEnd }) {
     renderer.dispose();
     overlay.removeEventListener('beforexrselect', block);
     overlay.hidden = true;
+    if (held) onChange();
     onEnd();
   });
 
@@ -237,14 +360,32 @@ export async function startAr({ mode, refs, layout, overlay, onRoom, onEnd }) {
       if (found) reticle.matrix.fromArray(found);
     } else {
       const p = viewer && floorPoint(sight, floorY);
-      reticle.visible = Boolean(p) && !aligned;
+      reticle.visible = Boolean(p);
       if (p) reticle.matrix.makeTranslation(p.x, floorY, p.y);
     }
-    add.textContent = floorY === null ? 'Set floor' : 'Mark corner';
-    refloor.hidden = floorY === null || aligned;
-    if (time > holdHint) hint.textContent = aligned ? placedText() : status();
+
+    if (held && reticle.visible) {
+      held.room.points = moveCorner(held.room.points, held.index,
+        back.apply(current()), square.checked);
+      drawWorld();
+    }
+
+    const adjusting = floorY !== null && !marking();
+    add.textContent = floorY === null ? 'Set floor'
+      : !adjusting ? (tool === 'door' && move ? 'Mark door side' : 'Mark corner')
+        : held ? 'Drop corner' : 'Grab corner';
+    add.disabled = adjusting && !held && !cornerAtRing();
+    finish.hidden = !(move ? tool === 'room' : mode === 'scan');
     finish.disabled = floorY === null || points.length < 3;
-    undo.disabled = !points.length;
+    undo.disabled = !points.length && !history.length;
+    refloor.hidden = floorY === null;
+    realign.hidden = !(mode === 'view' && move);
+    tools.hidden = !move;
+    for (const button of tools.querySelectorAll('button')) {
+      button.classList.toggle('primary', button.dataset.tool === tool);
+    }
+    square.parentElement.hidden = mode === 'view' && !move;
+    if (time > holdHint) hint.textContent = status();
     renderer.render(scene, camera);
   });
 }

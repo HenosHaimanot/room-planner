@@ -2,7 +2,7 @@ import { load, save, newId, parseLayout } from './store.js';
 import { createPlan } from './plan.js';
 import { startAr, arSupported } from './ar.js';
 import { FURNITURE } from './furniture.js';
-import { toMetres, fromMetres, squareRoom } from './geometry.js';
+import { toMetres, fromMetres, squareRoom, joinWalls } from './geometry.js';
 
 const $ = (id) => document.getElementById(id);
 let layout = load();
@@ -31,7 +31,8 @@ function showPanel(sel) {
   $('planned-row').hidden = item;
   $('planned').checked = Boolean(sel.object.planned);
   $('square').hidden = item;
-  $('square').textContent = sel.object.raw ? 'Undo squaring' : 'Square walls';
+  $('square').textContent = sel.object.raw ? 'Restore measured' : 'Square walls';
+  $('join').hidden = item || layout.rooms.length < 2;
   if (item) {
     for (const key of ['w', 'd', 'h']) {
       $(key).value = +fromMetres(sel.object[key], layout.units).toFixed(2);
@@ -95,6 +96,19 @@ $('pick-start').onclick = () => {
   const refs = plan.picked();
   endPick();
   openAr('view', refs);
+};
+
+$('join').onclick = () => {
+  const room = selectedObject();
+  const others = layout.rooms.filter((r) => r !== room).map((r) => r.points);
+  const joined = joinWalls(room.points, others);
+  if (!joined) {
+    return alert('No wall of another room is close enough. Drag this room within about a foot, then try again.');
+  }
+  room.raw ??= room.points;
+  room.points = joined;
+  commit();
+  plan.select(plan.selected());
 };
 
 $('square').onclick = () => {

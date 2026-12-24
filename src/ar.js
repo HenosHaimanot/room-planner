@@ -1,7 +1,7 @@
 // Camera AR using WebXR hit testing (Chrome on ARCore-capable Android).
 import * as THREE from '../vendor/three.module.js';
 import {
-  dist, area, alignment, squareRoom, mainDirection, moveCorner, doorFrom, floorPoint,
+  dist, area, alignment, squareRoom, joinWalls, mainDirection, moveCorner, doorFrom, floorPoint,
   formatLength, formatArea,
 } from './geometry.js';
 
@@ -273,7 +273,11 @@ export async function startAr({ mode, refs, layout, overlay, onRoom, onDoor, onC
       place([{ x: 0, y: 0 }, { x: 1, y: 0 }],
         [{ x: -shift.x, y: -shift.y }, { x: 1 - shift.x, y: -shift.y }]);
     }
-    const room = onRoom(marked.map(back.apply), squared ? points.map(back.apply) : undefined);
+    // With square corners on, walls beside an existing room become shared walls.
+    let corners = marked.map(back.apply);
+    const joined = square.checked && joinWalls(corners, rooms().map((r) => r.points));
+    if (joined) corners = joined;
+    const room = onRoom(corners, squared || joined ? points.map(back.apply) : undefined);
     shown?.add(room.id);
     setTool('adjust');
     say(`Saved ${room.name}: ${formatArea(area(room.points), layout.units)}`);

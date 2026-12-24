@@ -88,3 +88,13 @@ test('a connected room follows its neighbour only when nearly aligned', () => {
   near(g.mainDirection(g.squareRoom(turned(0.05), 0)), 0);
   near(g.mainDirection(g.squareRoom(turned(0.4), 0)), 0.4);
 });
+
+test('joining closes the gap between neighbouring rooms', () => {
+  const next = [{ x: 4.1, y: 0.05 }, { x: 6, y: 0.05 }, { x: 6, y: 2 }, { x: 4.1, y: 2 }];
+  const out = g.joinWalls(next, [rect]);
+  near(out[0].x, 4);
+  near(out[3].x, 4);
+  near(out[0].y, 0); // the top walls line up too
+  near(out[1].x, 6);
+  assert.equal(g.joinWalls(next.map((p) => ({ x: p.x + 3, y: p.y + 5 })), [rect]), null);
+});

@@ -64,6 +64,7 @@ export function createPlan(canvas, getLayout, { onSelect, onChange }) {
     }
     ctx.stroke();
 
+    const labelled = []; // shared walls get one length, not two on top of each other
     for (const room of layout.rooms) {
       const on = selected?.id === room.id;
       path(room.points);
@@ -79,6 +80,8 @@ export function createPlan(canvas, getLayout, { onSelect, onChange }) {
         const sa = toScreen(a), sb = toScreen(b);
         if (dist(sa, sb) < 56) return;
         const mid = { x: (sa.x + sb.x) / 2, y: (sa.y + sb.y) / 2 };
+        if (labelled.some((p) => dist(p, mid) < 44)) return;
+        labelled.push(mid);
         const c = toScreen(centroid(room.points));
         const len = dist(mid, c) || 1;
         label(formatLength(dist(a, b), layout.units),

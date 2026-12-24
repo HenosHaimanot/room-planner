@@ -145,27 +145,81 @@ export function squareRoom(points, direction) {
     };
   });
 
-  // Neighbouring walls now pointing the same way are one wall.
+  return cornersFrom(walls);
+}
+
+/** Corners where consecutive wall lines ({ angle, x, y, length }) cross. */
+function cornersFrom(walls) {
+  // Neighbouring walls pointing the same way are one wall.
   const parallel = (a, b) => Math.abs(Math.sin(a.angle - b.angle)) < 0.05;
   for (let i = 0; walls.length > 2 && i < walls.length;) {
     const a = walls[i], next = (i + 1) % walls.length, b = walls[next];
     if (!parallel(a, b)) { i++; continue; }
     const length = a.length + b.length;
-    a.x = (a.x * a.length + b.x * b.length) / length;
-    a.y = (a.y * a.length + b.y * b.length) / length;
+    // A wall that was joined to a neighbour stays exactly where it was put.
+    if (b.fixed && !a.fixed) Object.assign(a, { x: b.x, y: b.y, angle: b.angle, fixed: true });
+    else if (!a.fixed) {
+      a.x = (a.x * a.length + b.x * b.length) / length;
+      a.y = (a.y * a.length + b.y * b.length) / length;
+    }
     a.length = length;
     walls.splice(next, 1);
     i = 0;
   }
   if (walls.length < 3) return null;
 
-  return walls.map((b, i) => {
+  const corners = walls.map((b, i) => {
     const a = walls.at(i - 1);
     const da = { x: Math.cos(a.angle), y: Math.sin(a.angle) };
     const db = { x: Math.cos(b.angle), y: Math.sin(b.angle) };
     const t = ((b.x - a.x) * db.y - (b.y - a.y) * db.x) / (da.x * db.y - da.y * db.x);
     return { x: a.x + da.x * t, y: a.y + da.y * t };
   });
+  const distinct = corners.filter((p, i) => dist(p, corners.at(i - 1)) > 0.02);
+  return distinct.length < 3 ? null : distinct;
+}
+
+const JOIN_ANGLE = Math.sin((12 * Math.PI) / 180);
+
+/**
+ * Moves a room's walls that run close beside another room's walls onto them,
+ * so the two rooms share one line. others is a list of corner lists.
+ * Returns the new corners, or null if no wall is close enough.
+ */
+export function joinWalls(points, others, range = 0.35) {
+  const targets = others.flatMap((list) => list.map((a, i) => [a, list[(i + 1) % list.length]]));
+  let joined = false;
+  const walls = points.map((a, i) => {
+    const b = points[(i + 1) % points.length];
+    const wall = { angle: Math.atan2(b.y - a.y, b.x - a.x), x: (a.x + b.x) / 2,
+      y: (a.y + b.y) / 2, length: dist(a, b) };
+    let best = range;
+    for (const [p, q] of targets) {
+      const length = dist(p, q);
+      if (!length) continue;
+      const ux = (q.x - p.x) / length, uy = (q.y - p.y) / length;
+      if (Math.abs(Math.sin(wall.angle - Math.atan2(uy, ux))) > JOIN_ANGLE) continue;
+      const along = (c) => (c.x - p.x) * ux + (c.y - p.y) * uy;
+      const overlap = Math.min(length, Math.max(along(a), along(b))) -
+        Math.max(0, Math.min(along(a), along(b)));
+      const away = Math.abs((wall.y - p.y) * ux - (wall.x - p.x) * uy);
+      if (overlap < -range || away >= best) continue; // too far along, or too far apart
+      best = away;
+      const t = along(wall);
+      Object.assign(wall, { x: p.x + ux * t, y: p.y + uy * t, angle: Math.atan2(uy, ux), fixed: true });
+      joined = true;
+    }
+    return wall;
+  });
+  if (!joined) return null;
+  // Keep the other walls square to the joined ones.
+  const guide = walls.find((w) => w.fixed).angle;
+  for (const wall of walls) {
+    if (wall.fixed) continue;
+    const nearest = guide + Math.round((wall.angle - guide) / (Math.PI / 2)) * (Math.PI / 2);
+    if (Math.abs(Math.sin(wall.angle - nearest)) < JOIN_ANGLE) wall.angle = nearest;
+  }
+  return cornersFrom(walls);
 }
 
 /**

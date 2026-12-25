@@ -241,7 +241,33 @@ $('export-all').onclick = () => download(JSON.stringify({ layouts: library.layou
 
 function listLayouts() {
   $('layouts').replaceChildren(...library.layouts.map((l) => new Option(l.name, l.id)));
+  if (shared.length) {
+    const group = document.createElement('optgroup');
+    group.label = 'Add from GitHub';
+    // Only those not already on this phone.
+    group.append(...shared.filter((d) => !library.layouts.some((l) => l.name === d.name))
+      .map((d) => new Option(d.name, `file:${d.file}`)));
+    if (group.children.length) $('layouts').append(group);
+  }
   $('layouts').value = layout.id;
+}
+
+/** Designs kept in the repository's designs folder. */
+let shared = [];
+fetch('designs/index.json').then((r) => r.json()).then((list) => {
+  shared = list;
+  listLayouts();
+}).catch(() => { /* offline: only the layouts on this phone */ });
+
+async function addShared(file) {
+  try {
+    const response = await fetch(`designs/${file}`);
+    if (!response.ok) throw new Error(response.statusText);
+    add(...parseBackup(await response.text(), file));
+  } catch {
+    listLayouts();
+    alert('Could not load that design. Check your connection and try again.');
+  }
 }
 
 function open(next) {
@@ -262,7 +288,11 @@ function add(...next) {
 /** A name for a new layout, or null if cancelled. */
 const askName = (suggested) => prompt('Name this layout', suggested)?.trim() || null;
 
-$('layouts').onchange = (e) => open(library.layouts.find((l) => l.id === e.target.value));
+$('layouts').onchange = (e) => {
+  const { value } = e.target;
+  if (value.startsWith('file:')) addShared(value.slice(5));
+  else open(library.layouts.find((l) => l.id === value));
+};
 $('layout-new').onclick = () => {
   const name = askName(`Layout ${library.layouts.length + 1}`);
   if (name) add(blank(name, layout.units));

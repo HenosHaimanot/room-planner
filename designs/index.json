@@ -1,0 +1,22 @@
+[
+ {
+  "name": "Design 1: Separate kitchen",
+  "file": "design-1-separate-kitchen.json"
+ },
+ {
+  "name": "Design 2: Bed at the back",
+  "file": "design-2-bed-at-the-back.json"
+ },
+ {
+  "name": "Design 3: Bath at the back",
+  "file": "design-3-bath-at-the-back.json"
+ },
+ {
+  "name": "Design 4: Back corner bedroom",
+  "file": "design-4-back-corner-bedroom.json"
+ },
+ {
+  "name": "Design 5: Big bath, bed at back",
+  "file": "design-5-big-bath-bed-at-back.json"
+ }
+]

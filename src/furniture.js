@@ -21,6 +21,7 @@ export const FURNITURE = [
   ['Bathroom sink', 'bath-sink', 0.6, 0.45, 0.85],
   ['Shower', 'shower', 0.9, 0.9, 2.0],
   ['Bathtub', 'tub', 0.76, 1.52, 0.55],
+  ['Stairs', 'stairs', 0.95, 1.45, 1.4],
   ['Door', 'door', 0.9, 0.12, 2.0],
   ['Window', 'window', 1.2, 0.12, 1.2],
   ['Wall', 'wall', 1.8, 0.1, 2.4],
@@ -31,4 +32,4 @@ export const FURNITURE = [
 export const kindOf = (item) =>
   item.model ?? FURNITURE.find((f) => f.name === item.name)?.model ?? 'box';
 
-export const isStructure = (item) => ['wall', 'door', 'window'].includes(kindOf(item));
+export const isStructure = (item) => ['wall', 'door', 'window', 'opening'].includes(kindOf(item));

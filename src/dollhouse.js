@@ -25,7 +25,7 @@ export function buildDollhouse(layout) {
 
   const lines = layout.rooms.flatMap((r) => r.points.map((a, i) =>
     ({ a, b: r.points[(i + 1) % r.points.length] })));
-  const doors = layout.items.filter((i) => kindOf(i) === 'door');
+  const doors = layout.items.filter((i) => ['door', 'opening'].includes(kindOf(i)));
   for (const item of layout.items.filter((i) => kindOf(i) === 'wall')) {
     const dx = (Math.cos(item.angle) * item.w) / 2, dy = (Math.sin(item.angle) * item.w) / 2;
     lines.push({ a: { x: item.x - dx, y: item.y - dy }, b: { x: item.x + dx, y: item.y + dy },
@@ -53,7 +53,7 @@ export function buildDollhouse(layout) {
 
   for (const item of layout.items) {
     const kind = kindOf(item);
-    if (kind === 'wall') continue;
+    if (kind === 'wall' || kind === 'opening') continue;
     let object;
     if (kind === 'door') { // the wall is already open: just mark the threshold
       object = new THREE.Group().add(new THREE.Mesh(

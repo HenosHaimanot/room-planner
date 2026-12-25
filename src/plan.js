@@ -1,6 +1,6 @@
 // Top-down floor plan: draw, pan, pinch-zoom, drag rooms and furniture.
 import {
-  dist, area, centroid, pointInPolygon, itemCorners, snapOffset, moveCorner, formatLength,
+  dist, area, centroid, pointInPolygon, itemCorners, snapOffset, moveCorner, treads, formatLength,
   formatArea,
 } from './geometry.js';
 import { kindOf, isStructure } from './furniture.js';
@@ -93,10 +93,18 @@ export function createPlan(canvas, getLayout, { onSelect, onChange }) {
       label(formatArea(area(room.points), layout.units), { x: c.x, y: c.y + 8 }, '#5b6673');
     }
 
+    // Gaps in walls go down first, so what stands in them is drawn over the top.
+    for (const gap of layout.items.filter((i) => kindOf(i) === 'opening')) {
+      path(itemCorners(gap));
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+    }
+
     for (const item of layout.items) {
       const on = selected?.id === item.id;
       path(itemCorners(item));
       const kind = kindOf(item);
+      if (kind === 'opening') continue;
       const solid = kind === 'wall' ? (item.name === 'New wall' ? '#b5542a' : '#3b4754') : null;
       ctx.fillStyle = on ? 'rgba(22,104,227,.3)' : solid ?? (kind === 'door' ? '#fff' : 'rgba(92,128,110,.35)');
       ctx.fill();
@@ -104,6 +112,15 @@ export function createPlan(canvas, getLayout, { onSelect, onChange }) {
       ctx.lineWidth = on ? 3 : 1.5;
       ctx.stroke();
       if (isStructure(item)) continue;
+      if (kind === 'stairs') {
+        ctx.beginPath();
+        for (const [a, b] of treads(item).map((line) => line.map(toScreen))) {
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+        }
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
       // A heavier edge marks the front of the piece.
       const [, , c, d] = itemCorners(item).map(toScreen);
       ctx.beginPath();
@@ -162,6 +179,7 @@ export function createPlan(canvas, getLayout, { onSelect, onChange }) {
     const slop = 12 / view.scale; // make thin doors and windows easy to grab
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i];
+      if (kindOf(it) === 'opening') continue;
       const grown = { ...it, w: Math.max(it.w, slop * 2), d: Math.max(it.d, slop * 2) };
       if (pointInPolygon(world, itemCorners(grown))) return { type: 'item', id: it.id };
     }

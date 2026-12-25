@@ -1,6 +1,6 @@
 // Floor plan files: a to-scale PDF to print and a DXF drawing for CAD programs.
 import {
-  area, centroid, dist, itemCorners, mainDirection, rotate, formatLength, formatArea,
+  area, centroid, dist, itemCorners, treads, mainDirection, rotate, formatLength, formatArea,
 } from './geometry.js';
 import { kindOf, isStructure } from './furniture.js';
 
@@ -94,9 +94,19 @@ export function toPdf(original, date = '') {
     shape(r.points, 'S');
   }
   out.push('[] 0 d 0.8 w');
+  for (const gap of layout.items.filter((i) => kindOf(i) === 'opening')) {
+    out.push('1 g');
+    shape(itemCorners(gap), 'f');
+  }
   for (const item of layout.items) {
+    if (kindOf(item) === 'opening') continue;
     out.push(kindOf(item) === 'wall' ? '0 g 0 G' : '1 g 0.25 G');
     shape(itemCorners(item), 'B');
+    if (kindOf(item) === 'stairs') {
+      for (const [a, b] of treads(item).map((line) => line.map(at))) {
+        out.push(`${n(a.x)} ${n(a.y)} m ${n(b.x)} ${n(b.y)} l S`);
+      }
+    }
     out.push('0 g');
     const long = Math.max(item.w, item.d) * scale;
     if (kindOf(item) !== 'wall' && long > 30) {
@@ -205,6 +215,10 @@ export function toDxf(original) {
     text(formatArea(area(r.points), layout.units), { x: c.x, y: c.y + 0.14 }, 'ROOM_NAMES', 0.13);
   }
   for (const item of layout.items) {
+    if (kindOf(item) === 'opening') continue;
+    if (kindOf(item) === 'stairs') {
+      for (const line of treads(item)) outline(line, 'FURNITURE');
+    }
     const layer = { wall: 'WALLS', door: 'DOORS', window: 'DOORS' }[kindOf(item)] ?? 'FURNITURE';
     outline(itemCorners(item), layer);
     if (!isStructure(item)) text(item.name, item, layer, 0.1);

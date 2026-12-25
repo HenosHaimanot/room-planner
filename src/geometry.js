@@ -42,6 +42,14 @@ export function itemCorners({ x, y, w, d, angle }) {
     rotate({ x: x + (sx * w) / 2, y: y + (sy * d) / 2 }, angle, { x, y }));
 }
 
+/** The edges between steps of a flight of stairs, as [start, end] pairs. */
+export function treads({ x, y, w, d, angle }, steps = 6) {
+  return Array.from({ length: steps - 1 }, (_, i) => {
+    const at = y - d / 2 + ((i + 1) * d) / steps;
+    return [-1, 1].map((side) => rotate({ x: x + (side * w) / 2, y: at }, angle, { x, y }));
+  });
+}
+
 /** Offset that snaps the closest moving corner onto a fixed corner, if within range. */
 export function snapOffset(moving, fixed, range) {
   let best = { x: 0, y: 0 }, bestDist = range;

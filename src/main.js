@@ -265,11 +265,9 @@ function listLayouts() {
   $('layouts').replaceChildren(...library.layouts.map((l) => new Option(l.name, l.id)));
   if (shared.length) {
     const group = document.createElement('optgroup');
-    group.label = 'Add from GitHub';
-    // Only those not already on this phone.
-    group.append(...shared.filter((d) => !library.layouts.some((l) => l.name === d.name))
-      .map((d) => new Option(d.name, `file:${d.file}`)));
-    if (group.children.length) $('layouts').append(group);
+    group.label = 'Load from GitHub';
+    group.append(...shared.map((d) => new Option(d.name, `file:${d.file}`)));
+    $('layouts').append(group);
   }
   $('layouts').value = layout.id;
 }
@@ -285,7 +283,14 @@ async function addShared(file) {
   try {
     const response = await fetch(`designs/${file}`);
     if (!response.ok) throw new Error(response.statusText);
-    add(...parseBackup(await response.text(), file));
+    const [design] = parseBackup(await response.text(), file);
+    const mine = library.layouts.find((l) => l.name === design.name);
+    if (!mine) return add(design);
+    open(mine);
+    if (confirm(`Replace your copy of “${mine.name}” with the one from GitHub?`)) {
+      Object.assign(mine, { rooms: design.rooms, items: design.items });
+      open(mine); // same layout, so Undo brings your copy back
+    }
   } catch {
     listLayouts();
     alert('Could not load that design. Check your connection and try again.');

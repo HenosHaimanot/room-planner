@@ -41,7 +41,7 @@ dialog menu { display: flex; justify-content: flex-end; gap: 8px; margin: 0; pad
 #viewer-canvas { flex: 1; min-height: 0; touch-action: none; }
 #viewer .bar { padding: 8px; }
 .bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
-#table-ar { justify-content: space-between; padding: 24px 12px; }
+#table-ar { justify-content: space-between; padding: 24px 12px; touch-action: none; }
 .note { margin: 0 auto; padding: 10px 14px; border-radius: 10px; background: rgba(0,0,0,.65);
   color: #fff; text-align: center; }
 .panel { display: grid; gap: 10px; padding: 12px; border-radius: 14px; background: rgba(0,0,0,.65);

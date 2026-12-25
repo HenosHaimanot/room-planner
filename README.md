@@ -16,7 +16,7 @@ Plan room layouts with your phone camera. Runs in Chrome on ARCore-capable Andro
 - **Shared designs:** files in `designs/`, listed in `designs/index.json`, appear in the app's
   layout list under *Add from GitHub*. Edits stay on the phone until you *Back up* and upload.
 - **3D:** a Sims-style view to turn and zoom. From there, **On a table (AR)** stands a scale
-  model on a real table.
+  model on a real table; swipe to turn it and pinch to resize.
 - **View in AR:** choose two corners on the plan, mark the same two in the room, and see the layout full size.
   After restoring a backup, this puts it back in place.
 

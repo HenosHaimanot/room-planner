@@ -42,6 +42,34 @@ export async function startTabletop({ layout, overlay, onEnd }) {
   turn.value = 0;
   turn.oninput = () => { house.group.rotation.y = (+turn.value * Math.PI) / 180; };
 
+  // Touch anywhere outside the controls: swipe to spin, pinch to resize.
+  const fingers = new Map();
+  const spread = () => {
+    const [a, b] = [...fingers.values()];
+    return Math.hypot(b.x - a.x, b.y - a.y);
+  };
+  const touch = (e) => {
+    if (e.target.closest('.panel')) return;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  };
+  const slide = (e) => {
+    const last = fingers.get(e.pointerId);
+    if (!last) return;
+    const before = fingers.size === 2 && spread();
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size === 1) {
+      turn.value = (+turn.value + (e.clientX - last.x) * 0.5 + 360) % 360;
+      turn.oninput();
+    } else if (before) { // the slider is logarithmic: 0…1 covers a factor of 100
+      size.value = +size.value + Math.log10((spread() || 1) / before) / 2;
+      resize();
+    }
+  };
+  const lift = (e) => fingers.delete(e.pointerId);
+  const gestures = [['pointerdown', touch], ['pointermove', slide], ['pointerup', lift],
+    ['pointercancel', lift]];
+  for (const [type, handle] of gestures) overlay.addEventListener(type, handle);
+
   $('table-place').onclick = () => {
     if (house.group.visible) house.group.visible = false; // move: aim again
     else if (reticle.visible) {
@@ -60,6 +88,7 @@ export async function startTabletop({ layout, overlay, onEnd }) {
     renderer.setAnimationLoop(null);
     renderer.dispose();
     overlay.removeEventListener('beforexrselect', block);
+    for (const [type, handle] of gestures) overlay.removeEventListener(type, handle);
     overlay.hidden = true;
     onEnd();
   });
@@ -91,7 +120,7 @@ export async function startTabletop({ layout, overlay, onEnd }) {
     }
     $('table-place').textContent = placed ? 'Move' : 'Place here';
     $('table-place').disabled = !placed && !hit;
-    $('table-hint').textContent = placed ? 'Walk around it. Use the sliders to resize and turn.'
+    $('table-hint').textContent = placed ? 'Swipe to turn it. Pinch to resize.'
       : hit ? 'Tap Place here to set the model down.'
         : 'Aim at a table and move your phone slowly.';
     renderer.render(scene, camera);

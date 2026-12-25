@@ -3,6 +3,7 @@ import {
   dist, area, centroid, pointInPolygon, itemCorners, snapOffset, moveCorner, formatLength,
   formatArea,
 } from './geometry.js';
+import { kindOf, isStructure } from './furniture.js';
 
 export function createPlan(canvas, getLayout, { onSelect, onChange }) {
   const ctx = canvas.getContext('2d');
@@ -95,12 +96,22 @@ export function createPlan(canvas, getLayout, { onSelect, onChange }) {
     for (const item of layout.items) {
       const on = selected?.id === item.id;
       path(itemCorners(item));
-      ctx.fillStyle = on ? 'rgba(22,104,227,.3)' : 'rgba(92,128,110,.35)';
+      const kind = kindOf(item);
+      const solid = kind === 'wall' ? (item.name === 'New wall' ? '#b5542a' : '#3b4754') : null;
+      ctx.fillStyle = on ? 'rgba(22,104,227,.3)' : solid ?? (kind === 'door' ? '#fff' : 'rgba(92,128,110,.35)');
       ctx.fill();
-      ctx.strokeStyle = on ? '#1668e3' : '#46624f';
+      ctx.strokeStyle = on ? '#1668e3' : solid ?? (kind === 'door' ? '#b5542a' : '#46624f');
       ctx.lineWidth = on ? 3 : 1.5;
       ctx.stroke();
-      if (item.w * view.scale > 44) label(item.name, toScreen(item));
+      if (isStructure(item)) continue;
+      // A heavier edge marks the front of the piece.
+      const [, , c, d] = itemCorners(item).map(toScreen);
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y);
+      ctx.lineTo(d.x, d.y);
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      if (Math.max(item.w, item.d) * view.scale > 44) label(item.name, toScreen(item));
     }
     if (picking) drawPicks();
     else if (selected?.type === 'room') {

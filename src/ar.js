@@ -4,6 +4,8 @@ import {
   dist, area, alignment, squareRoom, joinWalls, mainDirection, moveCorner, doorFrom, floorPoint,
   formatLength, formatArea,
 } from './geometry.js';
+import { kindOf } from './furniture.js';
+import { loadModel } from './models.js';
 
 export async function arSupported() {
   try {
@@ -46,7 +48,9 @@ export async function startAr({ mode, refs, layout, overlay, onRoom, onDoor, onC
 
   const drawing = new THREE.Group(); // points being marked
   const world = new THREE.Group(); // placed rooms, doors and furniture
-  scene.add(drawing, world);
+  const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+  sun.position.set(1, 3, 2);
+  scene.add(drawing, world, new THREE.HemisphereLight(0xffffff, 0x777777, 2), sun);
 
   const $ = (id) => overlay.querySelector(`#${id}`);
   const hint = $('ar-hint');
@@ -110,19 +114,48 @@ export async function startAr({ mode, refs, layout, overlay, onRoom, onDoor, onC
         if (tool === 'adjust') dot(world, p, 0x4da3ff, 0.04);
       }
     }
-    for (const item of items()) {
-      const tint = item.name === 'Door' ? 0x4da3ff : 0x39d98a;
-      const box = new THREE.BoxGeometry(item.w, item.h, item.d);
-      const group = new THREE.Group();
-      group.add(
-        new THREE.Mesh(box, new THREE.MeshBasicMaterial(
-          { color: tint, transparent: true, opacity: 0.3, depthWrite: false })),
-        new THREE.LineSegments(new THREE.EdgesGeometry(box),
-          new THREE.LineBasicMaterial({ color: tint })));
-      group.position.copy(vec(move.apply(item), item.h / 2));
-      group.rotation.y = -(item.angle + move.angle); // plan turns clockwise, three.js the other way
-      world.add(group);
+    for (const item of items()) world.add(furnish(item));
+  }
+
+  /** One item at full size: a 3D model if there is one, otherwise a see-through block. */
+  function furnish(item) {
+    const kind = kindOf(item);
+    const group = new THREE.Group();
+    group.position.copy(vec(move.apply(item)));
+    group.rotation.y = -(item.angle + move.angle); // plan turns clockwise, three.js the other way
+
+    const block = (w, h, d, color, opacity, x = 0, y = h / 2, z = 0) => {
+      const shape = new THREE.BoxGeometry(w, h, d);
+      const mesh = new THREE.Mesh(shape, new THREE.MeshLambertMaterial(
+        { color, transparent: opacity < 1, opacity, depthWrite: opacity === 1 }));
+      mesh.position.set(x, y, z);
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(shape),
+        new THREE.LineBasicMaterial({ color }));
+      edges.position.copy(mesh.position);
+      group.add(mesh, edges);
+    };
+    const { w, d, h } = item;
+    if (kind === 'wall') {
+      block(w, h, d, item.name === 'New wall' ? 0xffaa32 : 0xdddddd, 0.45);
+    } else if (kind === 'door' || kind === 'window') {
+      block(w, h, d, 0x4da3ff, 0.3);
+    } else if (kind === 'tub') { // the model set has no bathtub
+      const rim = 0.08;
+      block(w, 0.1, d, 0xf2f2f2, 1);
+      for (const side of [-1, 1]) {
+        block(rim, h, d, 0xf2f2f2, 1, (side * (w - rim)) / 2);
+        block(w - rim * 2, h, rim, 0xf2f2f2, 1, 0, h / 2, (side * (d - rim)) / 2);
+      }
+    } else {
+      loadModel(kind).then((model) => {
+        if (!model) return block(w, h, d, 0x39d98a, 0.3);
+        const sized = new THREE.Group();
+        sized.scale.set(w, h, d);
+        sized.add(model);
+        group.add(sized);
+      });
     }
+    return group;
   }
 
   function place(from, to) {

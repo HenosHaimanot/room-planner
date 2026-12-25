@@ -2,6 +2,7 @@
 import {
   area, centroid, dist, itemCorners, mainDirection, rotate, formatLength, formatArea,
 } from './geometry.js';
+import { kindOf, isStructure } from './furniture.js';
 
 /** The layout turned so the biggest room's walls run straight across the page. */
 function straighten({ units, rooms, items }) {
@@ -94,12 +95,17 @@ export function toPdf(original, date = '') {
   }
   out.push('[] 0 d 0.8 w');
   for (const item of layout.items) {
-    out.push('1 g 0.25 G');
+    out.push(kindOf(item) === 'wall' ? '0 g 0 G' : '1 g 0.25 G');
     shape(itemCorners(item), 'B');
     out.push('0 g');
-    if (item.w * scale > 30) {
+    const long = Math.max(item.w, item.d) * scale;
+    if (kindOf(item) !== 'wall' && long > 30) {
       const p = at(item);
-      text(item.name, p.x, p.y - (item.name === 'Door' ? 9 : 0), 7);
+      // Run the name along the longer side.
+      const turn = item.angle + (item.d > item.w ? Math.PI / 2 : 0);
+      const upright = Math.abs(Math.sin(turn)) > 0.7 ? -Math.PI / 2 : 0;
+      text(item.name, p.x, p.y - (item.name === 'Door' ? 9 : 0), 7,
+        isStructure(item) ? 0 : upright);
     }
   }
   out.push('0 g');
@@ -199,9 +205,9 @@ export function toDxf(original) {
     text(formatArea(area(r.points), layout.units), { x: c.x, y: c.y + 0.14 }, 'ROOM_NAMES', 0.13);
   }
   for (const item of layout.items) {
-    const layer = item.name === 'Door' ? 'DOORS' : 'FURNITURE';
+    const layer = { wall: 'WALLS', door: 'DOORS', window: 'DOORS' }[kindOf(item)] ?? 'FURNITURE';
     outline(itemCorners(item), layer);
-    if (item.name !== 'Door') text(item.name, item, layer, 0.1);
+    if (!isStructure(item)) text(item.name, item, layer, 0.1);
   }
   for (const l of wallLabels(layout, 0.15)) text(l.text, l.at, 'DIMENSIONS', 0.11, l.angle);
   add(0, 'ENDSEC', 0, 'EOF');

@@ -1,0 +1,18 @@
+{
+  "bed": "bedDouble.glb",
+  "sofa": "loungeSofa.glb",
+  "armchair": "loungeChairRelax.glb",
+  "coffee-table": "tableCoffee.glb",
+  "table": "table.glb",
+  "desk": "desk.glb",
+  "bookshelf": "bookcaseOpen.glb",
+  "cabinet": "bookcaseClosedWide.glb",
+  "tv": ["cabinetTelevisionDoors.glb", "televisionModern.glb"],
+  "counter": "kitchenCabinet.glb",
+  "kitchen-sink": "kitchenSink.glb",
+  "range": "kitchenStove.glb",
+  "fridge": "kitchenFridgeBuiltIn.glb",
+  "bath-sink": "bathroomSink.glb",
+  "toilet": "toilet.glb",
+  "shower": "shower.glb"
+}

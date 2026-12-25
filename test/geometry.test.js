@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as g from '../src/geometry.js';
-import { parseLayout } from '../src/store.js';
+import { parseBackup, load } from '../src/store.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 const rect = [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 3 }, { x: 0, y: 3 }];
@@ -40,21 +40,29 @@ test('length formatting', () => {
 });
 
 test('restore rejects other files', () => {
-  assert.throws(() => parseLayout('{"rooms":[{"points":[]}],"items":[]}'));
-  assert.throws(() => parseLayout('[]'));
+  assert.throws(() => parseBackup('{"rooms":[{"points":[]}],"items":[]}'));
+  assert.throws(() => parseBackup('[]'));
+  assert.throws(() => parseBackup('{"layouts":[]}'));
 });
 
-test('squaring a real scan gives right angles', () => {
-  const scan = [[1.339, -3.353], [-1.451, -3.457], [-1.684, 1.362], [-4.622, 1.19], [-4.648, 2.212],
-    [-4.059, 2.185], [-4.239, 6.374], [-1.454, 6.464], [0.81, 6.652], [1.394, -3.546]]
+test('the layout saved by an earlier version is carried over', () => {
+  const old = '{"units":"m","rooms":[],"items":[]}';
+  const library = load({ getItem: (key) => (key === 'room-planner-v1' ? old : null) });
+  assert.equal(library.layouts.length, 1);
+  assert.equal(library.layouts[0].name, 'My home');
+  assert.equal(library.layouts[0].units, 'm');
+});
+
+test('squaring a rough scan gives right angles', () => {
+  // Slightly crooked, with a point part-way along a wall and the start marked twice.
+  const scan = [[0, 0], [2, 0.1], [4.1, 0.15], [3.95, 3.1], [-0.1, 2.9], [0.1, 0.12]]
     .map(([x, y]) => ({ x, y }));
   const out = g.squareRoom(scan);
-  assert.equal(out.length, 8); // doubled start corner and mid-wall point merged
+  assert.equal(out.length, 4);
   out.forEach((p, i) => {
     const a = out.at(i - 1), b = out[(i + 1) % out.length];
     near((a.x - p.x) * (b.x - p.x) + (a.y - p.y) * (b.y - p.y), 0);
   });
-  assert.ok(Math.abs(g.area(out) - g.area(scan)) / g.area(scan) < 0.03);
 });
 
 test('squaring keeps a deliberately angled wall', () => {

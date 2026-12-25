@@ -1,4 +1,4 @@
-import { load, save, newId, parseLayout } from './store.js';
+import { load, save, newId, blank, parseBackup } from './store.js';
 import { createPlan } from './plan.js';
 import { startAr, arSupported } from './ar.js';
 import { FURNITURE } from './furniture.js';
@@ -6,12 +6,13 @@ import { toPdf, toDxf } from './export.js';
 import { toMetres, fromMetres, squareRoom, joinWalls } from './geometry.js';
 
 const $ = (id) => document.getElementById(id);
-let layout = load();
+const library = load();
+let layout = library.layouts.find((l) => l.id === library.current) ?? library.layouts[0];
 
 const plan = createPlan($('plan'), () => layout, { onSelect: showPanel, onChange: commit });
 
 function commit() {
-  save(layout);
+  save(library);
   plan.draw();
   $('empty').hidden = layout.rooms.length + layout.items.length > 0;
   $('units').textContent = layout.units;
@@ -206,24 +207,72 @@ function exportPlan(make, type, name) {
 }
 $('pdf').onclick = () => exportPlan(toPdf, 'application/pdf', 'floor-plan.pdf');
 $('dxf').onclick = () => exportPlan(toDxf, 'application/dxf', 'floor-plan.dxf');
-$('export').onclick = () => download(JSON.stringify(layout), 'application/json', 'room-layout.json');
+$('export').onclick = () =>
+  download(JSON.stringify(layout), 'application/json', `${layout.name}.json`);
+$('export-all').onclick = () => download(JSON.stringify({ layouts: library.layouts }),
+  'application/json', 'all-layouts.json');
+
+function listLayouts() {
+  $('layouts').replaceChildren(...library.layouts.map((l) => new Option(l.name, l.id)));
+  $('layouts').value = layout.id;
+}
+
+function open(next) {
+  endPick();
+  plan.select(null);
+  layout = next;
+  library.current = next.id;
+  listLayouts();
+  commit();
+  plan.fit();
+}
+
+function add(...next) {
+  library.layouts.push(...next);
+  open(next[0]);
+}
+
+/** A name for a new layout, or null if cancelled. */
+const askName = (suggested) => prompt('Name this layout', suggested)?.trim() || null;
+
+$('layouts').onchange = (e) => open(library.layouts.find((l) => l.id === e.target.value));
+$('layout-new').onclick = () => {
+  const name = askName(`Layout ${library.layouts.length + 1}`);
+  if (name) add(blank(name, layout.units));
+};
+$('layout-copy').onclick = () => {
+  const name = askName(`${layout.name} copy`);
+  if (name) add({ ...structuredClone(layout), id: newId(), name });
+};
+$('layout-rename').onclick = () => {
+  const name = askName(layout.name);
+  if (!name) return;
+  layout.name = name;
+  listLayouts();
+  commit();
+};
+$('layout-delete').onclick = () => {
+  if (!confirm(`Delete the layout “${layout.name}” from this phone?`)) return;
+  library.layouts = library.layouts.filter((l) => l !== layout);
+  if (!library.layouts.length) library.layouts.push(blank('My home', layout.units));
+  open(library.layouts[0]);
+};
+
 $('import').onchange = async (e) => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
+  let restored;
   try {
-    const next = parseLayout(await file.text());
-    if (layout.rooms.length && !confirm('Replace your current layout?')) return;
-    layout = next;
-    plan.select(null);
-    commit();
-    plan.fit();
+    restored = parseBackup(await file.text(), file.name.replace(/\.json$/i, ''));
   } catch {
-    alert('That file is not a room layout.');
+    return alert('That file is not a room layout.');
   }
+  add(...restored); // added alongside what you have, never over it
 };
 
 window.addEventListener('resize', plan.draw);
 new ResizeObserver(() => plan.draw()).observe($('plan'));
+listLayouts();
 commit();
 plan.fit();

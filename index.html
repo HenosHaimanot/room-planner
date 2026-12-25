@@ -5,8 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Room Planner AR</title>
   <link rel="stylesheet" href="style.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 </head>
 <body>
+  <nav>
+    <select id="layouts" aria-label="Saved layouts"></select>
+    <button id="layout-new">New</button>
+    <button id="layout-copy">Copy</button>
+    <button id="layout-rename">Rename</button>
+    <button id="layout-delete">Delete</button>
+  </nav>
+
   <header>
     <button id="scan" class="primary">Scan room</button>
     <button id="view">View in AR</button>
@@ -45,6 +54,7 @@
     <button id="pdf">PDF</button>
     <button id="dxf">CAD (DXF)</button>
     <button id="export">Back up</button>
+    <button id="export-all">Back up all</button>
     <label class="button">Restore <input id="import" type="file" accept=".json" hidden></label>
   </footer>
 

@@ -106,3 +106,12 @@ test('joining closes the gap between neighbouring rooms', () => {
   near(out[1].x, 6);
   assert.equal(g.joinWalls(next.map((p) => ({ x: p.x + 3, y: p.y + 5 })), [rect]), null);
 });
+
+test('3D walls are shared once and have door openings', () => {
+  const edges = (points) => points.map((a, i) => ({ a, b: points[(i + 1) % points.length] }));
+  const next = rect.map((p) => ({ x: p.x + 4, y: p.y }));
+  const all = [...edges(rect), ...edges(next)];
+  const total = (walls) => walls.reduce((sum, w) => sum + g.dist(w.a, w.b), 0);
+  near(total(g.wallSegments(all, [])), 25); // 8 + 8 top and bottom, three uprights of 3
+  near(total(g.wallSegments(all, [{ x: 4, y: 1.5, w: 0.9, angle: Math.PI / 2 }])), 24.1);
+});

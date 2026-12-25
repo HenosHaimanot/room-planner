@@ -3,6 +3,8 @@ import { createPlan } from './plan.js';
 import { startAr, arSupported } from './ar.js';
 import { FURNITURE } from './furniture.js';
 import { toPdf, toDxf } from './export.js';
+import { openViewer } from './viewer.js';
+import { startTabletop } from './tabletop.js';
 import { toMetres, fromMetres, squareRoom, joinWalls } from './geometry.js';
 
 const $ = (id) => document.getElementById(id);
@@ -79,6 +81,30 @@ function endPick() {
   plan.stopPick();
 }
 
+let closeViewer = null;
+function showViewer() {
+  if (!layout.rooms.length && !layout.items.length) return alert('Add a room first.');
+  endPick();
+  try {
+    closeViewer = openViewer(layout, $('viewer'));
+  } catch (error) {
+    $('viewer').hidden = true;
+    alert(`Could not show 3D: ${error.message}`);
+  }
+}
+$('show-3d').onclick = showViewer;
+$('viewer-close').onclick = () => closeViewer();
+$('viewer-table').onclick = async () => {
+  if (!(await arSupported())) return alert('AR is not available in this browser.');
+  closeViewer();
+  try {
+    await startTabletop({ layout, overlay: $('table-ar'), onEnd: showViewer });
+  } catch (error) {
+    alert(`Could not start AR: ${error.message}`);
+    showViewer();
+  }
+};
+
 $('scan').onclick = () => {
   endPick();
   openAr('scan');
@@ -92,6 +118,7 @@ $('view').onclick = () => {
       ? `Tap corner ${picked.length + 1}: one you can find in the real room.`
       : 'Ready. In AR, mark corner 1, then corner 2.';
   });
+  plan.fit(); // the picker takes some room: keep every corner in view
 };
 $('pick-cancel').onclick = endPick;
 $('pick-start').onclick = () => {

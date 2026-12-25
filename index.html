@@ -19,6 +19,7 @@
   <header>
     <button id="scan" class="primary">Scan room</button>
     <button id="view">View in AR</button>
+    <button id="show-3d">3D</button>
     <button id="add-room">Add by size</button>
     <button id="units" title="Switch units">ft</button>
   </header>
@@ -89,6 +90,31 @@
         <button id="ar-add" class="primary">Mark corner</button>
         <button id="ar-finish">Close room</button>
         <button id="ar-done">Exit</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="viewer" class="screen" hidden>
+    <div id="viewer-canvas"></div>
+    <div class="bar">
+      <button id="viewer-walls">Walls: cutaway</button>
+      <button id="viewer-top">Top</button>
+      <button id="viewer-reset">Angled</button>
+      <button id="viewer-table" class="primary">On a table (AR)</button>
+      <button id="viewer-close">Close</button>
+    </div>
+  </div>
+
+  <div id="table-ar" class="screen" hidden>
+    <p id="table-hint" class="note"></p>
+    <div class="panel">
+      <label>Size <span id="table-scale"></span>
+        <input id="table-size" type="range" min="0" max="1" step="0.005"></label>
+      <label>Turn <input id="table-turn" type="range" min="0" max="360" step="1"></label>
+      <div class="bar">
+        <button id="table-place" class="primary">Place here</button>
+        <button id="table-walls">Walls: cutaway</button>
+        <button id="table-done">Exit</button>
       </div>
     </div>
   </div>

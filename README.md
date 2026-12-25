@@ -13,6 +13,8 @@ Plan room layouts with your phone camera. Runs in Chrome on ARCore-capable Andro
 - **Layouts:** keep several on the phone; *Copy* one to try another arrangement.
 - **3D furniture** in AR comes from Kenney's Furniture Kit (CC0). To use your own, add a `.glb`
   to `models/` (front facing Blender's -Y) and name it in `models/models.json`.
+- **3D:** a Sims-style view to turn and zoom. From there, **On a table (AR)** stands a scale
+  model on a real table.
 - **View in AR:** choose two corners on the plan, mark the same two in the room, and see the layout full size.
   After restoring a backup, this puts it back in place.
 

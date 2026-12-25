@@ -281,3 +281,39 @@ export function doorFrom(a, b, rooms) {
   }
   return { x: centre.x, y: centre.y, w: dist(a, b), d: 0.12, h: 2.03, angle };
 }
+
+/**
+ * The walls to build in 3D: room edges plus wall lines ({ a, b, isNew }), with
+ * walls shared by two rooms built once and door openings cut out.
+ */
+export function wallSegments(lines, doors) {
+  const groups = [];
+  for (const { a, b, isNew = false } of lines) {
+    const length = dist(a, b);
+    if (length < 0.02) continue;
+    const u = { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
+    let group = groups.find((g) => g.isNew === isNew && Math.abs(g.u.x * u.y - g.u.y * u.x) < 0.035 &&
+      [a, b].every((p) => Math.abs((p.y - g.o.y) * g.u.x - (p.x - g.o.x) * g.u.y) < 0.06));
+    if (!group) groups.push(group = { o: a, u, isNew, spans: [] });
+    const along = (p) => (p.x - group.o.x) * group.u.x + (p.y - group.o.y) * group.u.y;
+    group.spans.push([along(a), along(b)].sort((m, n) => m - n));
+  }
+
+  return groups.flatMap(({ o, u, isNew, spans }) => {
+    let merged = [];
+    for (const [from, to] of spans.sort((m, n) => m[0] - n[0])) {
+      const last = merged.at(-1);
+      if (last && from <= last[1] + 0.02) last[1] = Math.max(last[1], to);
+      else merged.push([from, to]);
+    }
+    for (const door of doors) {
+      const off = Math.abs((door.y - o.y) * u.x - (door.x - o.x) * u.y);
+      if (off > 0.15 || Math.abs(Math.sin(door.angle - Math.atan2(u.y, u.x))) > 0.17) continue;
+      const mid = (door.x - o.x) * u.x + (door.y - o.y) * u.y;
+      merged = merged.flatMap(([from, to]) => [[from, Math.min(to, mid - door.w / 2)],
+        [Math.max(from, mid + door.w / 2), to]].filter(([m, n]) => n - m > 0.02));
+    }
+    const at = (t) => ({ x: o.x + u.x * t, y: o.y + u.y * t });
+    return merged.map(([from, to]) => ({ a: at(from), b: at(to), isNew }));
+  });
+}

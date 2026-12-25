@@ -182,11 +182,21 @@ export function createPlan(canvas, getLayout, { onSelect, onChange }) {
     draw();
   }
 
+  /** A second finger means zooming: put back whatever the first one had moved. */
+  function cancelDrag() {
+    if (!drag) return;
+    const { object, original, before } = drag;
+    drag = null;
+    if (object) Object.assign(object, original);
+    if (before !== undefined) select(before);
+    else draw();
+  }
+
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, local(e));
     if (pointers.size > 1) {
-      drag = null;
+      cancelDrag();
       return;
     }
     const at = local(e), world = toWorld(at);
@@ -202,10 +212,11 @@ export function createPlan(canvas, getLayout, { onSelect, onChange }) {
         original: structuredClone(room) };
       return;
     }
+    const before = selected;
     const sel = hit(world);
     select(sel);
     const object = find(sel);
-    drag = { start: at, world, object, type: sel?.type, moved: false,
+    drag = { start: at, world, object, type: sel?.type, moved: false, before,
       original: object && structuredClone(object), view: { ...view } };
   });
 

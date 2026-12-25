@@ -3,6 +3,7 @@ import { createPlan } from './plan.js';
 import { startAr, arSupported } from './ar.js';
 import { FURNITURE } from './furniture.js';
 import { toPdf, toDxf } from './export.js';
+import { createHistory } from './history.js';
 import { openViewer } from './viewer.js';
 import { startTabletop } from './tabletop.js';
 import { toMetres, fromMetres, squareRoom, joinWalls } from './geometry.js';
@@ -13,7 +14,17 @@ let layout = library.layouts.find((l) => l.id === library.current) ?? library.la
 
 const plan = createPlan($('plan'), () => layout, { onSelect: showPanel, onChange: commit });
 
+const histories = new Map(); // one for each layout opened
+
+function history() {
+  if (!histories.has(layout.id)) histories.set(layout.id, createHistory(layout));
+  return histories.get(layout.id);
+}
+
 function commit() {
+  history().record(layout);
+  $('undo').disabled = !history().canUndo();
+  $('redo').disabled = !history().canRedo();
   save(library);
   plan.draw();
   $('empty').hidden = layout.rooms.length + layout.items.length > 0;
@@ -194,8 +205,19 @@ $('furniture').onchange = (e) => {
 
 $('name').oninput = (e) => {
   selectedObject().name = e.target.value;
-  commit();
+  save(library);
+  plan.draw();
 };
+$('name').onchange = commit; // one undo step for the whole name, not one a letter
+
+for (const step of ['undo', 'redo']) {
+  $(step).onclick = () => {
+    endPick();
+    history()[step](layout);
+    plan.select(null);
+    commit();
+  };
+}
 for (const key of ['w', 'd', 'h']) {
   $(key).onchange = (e) => {
     const value = toMetres(+e.target.value, layout.units);
